@@ -1,6 +1,6 @@
 # 🏠 Roommate Matchmaker AI
 
-A small, fully explainable roommate-matching engine: strict **hard-rule filtering** first, then a
+ roommate-matching engine: strict **hard-rule filtering** first, then a
 **soft habit similarity score** that is calibrated against real compatibility ratings.
 No black-box models - just ordinal encoding, Manhattan similarity and a straight-line (OLS) fit.
 
