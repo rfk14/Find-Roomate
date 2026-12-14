@@ -3,3 +3,9 @@ __pycache__/
 .ipynb_checkpoints/
 real_pairs.csv
 jotform_responses.csv
+.pseudonym_salt
+.pytest_cache/
+# survey exports contain real names
+Student_Roommate_Compatibility*.csv
+*_responses*.csv
+.agents/

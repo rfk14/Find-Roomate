@@ -2,99 +2,161 @@
 """
 merge_real_data.py - fold the exported Jotform survey into profiles1.csv.
 
-    python merge_real_data.py                       # jotform_responses.csv -> profiles1.csv
-    python merge_real_data.py --dry-run             # show what would happen, change nothing
-    python merge_real_data.py --keep-names          # keep the names people typed (default: pseudonyms)
+    python merge_real_data.py --input Student_Roommate_Compatibility.csv --dry-run
+    python merge_real_data.py --input Student_Roommate_Compatibility.csv
 
 What it does
-  1. Finds the survey columns by keyword (shift / sleep / tidy / noise / pets / name).
-  2. Normalises every answer to the exact labels used in profiles1.csv.
-  3. Tags rows with Source = "Real Student" (existing rows become "Benchmark").
-  4. Appends only rows that are not already present, so re-running is safe.
+  1. Finds the survey columns by keyword in the question text.
+  2. Normalises every answer to the labels in schema.py
+     (shift, sleep schedule, cleanliness, noise, smoking, pets, gender,
+      past-roommate score 1-10 and the past-roommate habits list).
+  3. Replaces the typed name with a pseudonym (keyed hash with a secret, random
+     salt kept in .pseudonym_salt, which is never committed). Names are never written.
+  4. Tags rows Source = "Real Student" and appends only people not already in the file,
+     so re-running on a bigger export is safe.
+
+Rows missing a required answer are listed and skipped. A blank past-roommate
+score or habits cell is fine (those questions are optional).
 """
 import argparse
 import hashlib
+import hmac
 import re
+import secrets
 import sys
+from pathlib import Path
 
 import pandas as pd
 
-PROFILE_COLUMNS = [
-    "user_name", "work_shift", "profession", "personality", "cleanliness", "bedtime",
-    "wake_time", "sleep_type", "noise_preference", "social_energy_rating",
-    "room_type_preference", "privacy_importance", "pets", "smoking_drinking",
-    "dietary_restrictions",
-]
-SOURCE_COL, REAL, BENCH = "Source", "Real Student", "Benchmark"
-# A student is "the same" as an existing row if all of these match.
-DEDUPE_COLS = ["user_name", "work_shift", "sleep_type", "cleanliness", "noise_preference", "pets"]
+from schema import ALL_COLUMNS, PAST_HABITS, REAL, SOURCE_COL, ensure_schema
 
-# survey field -> keyword pattern searched for in the column header
+SALT_PATH = Path(".pseudonym_salt")
+
+# survey field -> keyword pattern searched for in the (lower-cased) column header.
+# Order matters: each header is used by at most one field.
 HEADER_PATTERNS = {
-    "name": r"\bname\b|nickname",
-    "work_shift": r"shift",
-    "sleep_type": r"sleep",
-    "cleanliness": r"tidy|clean",
-    "noise_preference": r"noise",
+    "past_roommate_score": r"compatib",
+    "past_roommate_habits": r"habits",
+    "name": r"\bname\b|nickname|student id",
+    "gender": r"\bgender\b|\bsex\b",
+    "work_shift": r"\bshift\b",
+    "sleep_schedule": r"\bsleep\b",
+    "cleanliness": r"clean|tidy",
+    "noise_preference": r"\bnoise\b",
+    "smoking": r"\bsmok",
     "pets": r"\bpets?\b",
 }
-REQUIRED = [f for f in HEADER_PATTERNS if f != "name"]
+REQUIRED = ["work_shift", "sleep_schedule", "cleanliness", "noise_preference", "smoking", "pets"]
 
 
 def _clean(v):
-    return str(v).replace("\u2019", "'").strip().lower()
+    if v is None or (not isinstance(v, str) and pd.isna(v)):
+        return ""
+    return str(v).replace("’", "'").replace("–", "-").strip().lower()
 
 
 def norm_work_shift(v):
     v = _clean(v)
-    for label in ("Morning", "Evening", "Night"):
-        if label.lower() in v:
-            return label
+    if "morning" in v or v == "day":
+        return "Morning"
+    if "evening" in v or "afternoon" in v:
+        return "Evening"
+    if "night" in v:
+        return "Night"
 
 
-def norm_sleep_type(v):
+def norm_sleep_schedule(v):
     v = _clean(v)
-    if "light" in v:
-        return "Light Sleeper"
-    if "heavy" in v:
-        return "Heavy Sleeper"
+    if "early" in v:
+        return "Early Bird"
+    if "owl" in v or "late" in v or "night" in v:
+        return "Night Owl"
 
 
 def norm_cleanliness(v):
     v = _clean(v)
-    if re.search(r"organi[sz]ed|tidy|neat", v):
-        return "Organised"
-    if "messy" in v:
-        return "Messy"
-    if "both" in v or "mix" in v:
+    if "both" in v or "mix" in v or "moderate" in v:
         return "Both"
+    if "messy" in v or "relaxed" in v:
+        return "Messy"
+    if re.search(r"organi[sz]ed|tidy|neat|clean", v):
+        return "Organised"
 
 
 def norm_noise(v):
     v = _clean(v)
     if "quiet" in v:
         return "Quiet"
+    if "moderate" in v or "medium" in v:
+        return "Moderate"
+    if "social" in v or "lively" in v:
+        return "Social"
     if "noisy" in v or "loud" in v:
         return "Noisy"
 
 
+def norm_smoking(v):
+    v = _clean(v)
+    if "occasion" in v or "sometimes" in v:
+        return "Occasionally"
+    if re.match(r"(no|never)\b", v) or "non-smok" in v or "non smok" in v:
+        return "No"
+    if re.match(r"(yes|smoker)\b", v):
+        return "Yes"
+
+
 def norm_pets(v):
     v = _clean(v)
-    if re.search(r"no pets?|none", v):
-        return "No Pets"
-    if "okay" in v or "ok with" in v or "roommate" in v:
-        return "Okay with Roommate's Pets"
     if "cat" in v:
         return "Has Cat"
     if "dog" in v:
         return "Has Dog"
+    if re.search(r"\bnot\b|^no\b", v):
+        return "Not Pet-Friendly"
+    if "friendly" in v or re.match(r"(yes|okay|ok)\b", v):
+        return "Pet-Friendly"
+
+
+def norm_gender(v):
+    v = _clean(v)
+    if not v:
+        return pd.NA
+    if re.match(r"(female|woman|f)$", v):
+        return "Female"
+    if re.match(r"(male|man|m)$", v):
+        return "Male"
+    return v.title()
+
+
+def norm_score(v):
+    """Past-roommate score 1-10. Blank -> NA. Returns (value, problem_or_None)."""
+    v = _clean(v)
+    if not v:
+        return pd.NA, None
+    m = re.search(r"\d+", v)
+    if m and 1 <= int(m.group()) <= 10:
+        return int(m.group()), None
+    return pd.NA, f"past_roommate_score={v!r} ignored (expected 1-10)"
+
+
+def norm_habits(v):
+    """Multi-answer cell (one answer per line) -> 'A; B; C'. Blank -> NA."""
+    parts = [p.strip() for p in re.split(r"[\r\n;]+", "" if _clean(v) == "" else str(v)) if p.strip()]
+    out = []
+    for p in parts:
+        low = p.lower()
+        label = next((h for h, key in zip(PAST_HABITS, ("clean", "quiet", "sleep", "non")) if key in low), p)
+        if label not in out:
+            out.append(label)
+    return "; ".join(out) if out else pd.NA
 
 
 NORMALISERS = {
     "work_shift": norm_work_shift,
-    "sleep_type": norm_sleep_type,
+    "sleep_schedule": norm_sleep_schedule,
     "cleanliness": norm_cleanliness,
     "noise_preference": norm_noise,
+    "smoking": norm_smoking,
     "pets": norm_pets,
 }
 
@@ -112,21 +174,26 @@ def find_columns(headers):
     return found, id_col
 
 
-def pseudonym(person_key, row):
-    digest = hashlib.sha1(f"{person_key}|{'|'.join(row)}".encode()).hexdigest()[:6]
+def load_salt(path=SALT_PATH):
+    """Secret random salt for pseudonyms; created on first run, never committed."""
+    if path.exists():
+        return path.read_text().strip()
+    salt = secrets.token_hex(16)
+    path.write_text(salt + "\n")
+    return salt
+
+
+def pseudonym(person_key, salt):
+    digest = hmac.new(salt.encode(), person_key.encode(), hashlib.sha256).hexdigest()[:8]
     return f"Student-{digest}"
 
 
 def load_profiles(path):
-    df = pd.read_csv(path)
-    if SOURCE_COL not in df.columns:
-        df[SOURCE_COL] = BENCH
-    df[SOURCE_COL] = df[SOURCE_COL].fillna(BENCH)
-    return df
+    return ensure_schema(pd.read_csv(path))
 
 
-def convert(survey, keep_names=False):
-    """Return (clean_rows_df, rejected_list) from a raw survey DataFrame."""
+def convert(survey, salt):
+    """Return (clean_rows_df, rejected, warnings) from a raw survey DataFrame (read with dtype=str)."""
     cols, id_col = find_columns(list(survey.columns))
     missing = [f for f in REQUIRED if f not in cols]
     if missing:
@@ -134,48 +201,72 @@ def convert(survey, keep_names=False):
             f"Could not find survey column(s) for: {', '.join(missing)}\n"
             f"Headers in the file: {list(survey.columns)}"
         )
-    rows, rejected = [], []
+    get = lambda rec, field: rec[cols[field]] if field in cols else None  # noqa: E731
+
+    rows, rejected, warnings = [], [], []
     for i, rec in survey.iterrows():
+        row_no = i + 2  # spreadsheet row (header is row 1)
         habits, bad = {}, []
         for field, fn in NORMALISERS.items():
-            value = fn(rec[cols[field]]) if pd.notna(rec[cols[field]]) else None
+            value = fn(get(rec, field))
             if value is None:
-                bad.append(f"{field}={rec[cols[field]]!r}")
+                bad.append(f"{field}={get(rec, field)!r}")
             habits[field] = value
         if bad:
-            rejected.append((i + 2, "unrecognised " + ", ".join(bad)))  # +2 = spreadsheet row
+            rejected.append((row_no, "unrecognised or blank " + ", ".join(bad)))
             continue
-        raw_name = str(rec[cols["name"]]).strip() if "name" in cols and pd.notna(rec[cols["name"]]) else ""
-        person_key = str(rec[id_col]) if id_col and pd.notna(rec[id_col]) else raw_name
-        name = raw_name if (keep_names and raw_name) else pseudonym(person_key, list(habits.values()))
-        row = {c: pd.NA for c in PROFILE_COLUMNS}
-        row.update(habits, user_name=name)
+
+        score, problem = norm_score(get(rec, "past_roommate_score"))
+        if problem:
+            warnings.append((row_no, problem))
+
+        raw_name = _clean(get(rec, "name"))
+        sub_id = _clean(rec[id_col]) if id_col else ""
+        if sub_id:
+            person_key = "id:" + sub_id
+        elif raw_name:
+            person_key = "name:" + raw_name
+        else:
+            person_key = "row:" + secrets.token_hex(8)
+            warnings.append((row_no, "no name or ID, so this row cannot be de-duplicated on re-runs"))
+
+        row = {c: pd.NA for c in ALL_COLUMNS}
+        row.update(habits)
+        row.update(
+            user_name=pseudonym(person_key, salt),
+            gender=norm_gender(get(rec, "gender")),
+            past_roommate_score=score,
+            past_roommate_habits=norm_habits(get(rec, "past_roommate_habits")),
+        )
         row[SOURCE_COL] = REAL
         rows.append(row)
-    return pd.DataFrame(rows, columns=PROFILE_COLUMNS + [SOURCE_COL]), rejected
+    return pd.DataFrame(rows, columns=ALL_COLUMNS), rejected, warnings
 
 
-def main():
+def merge(profiles, new_rows):
+    """Append people not already in `profiles`. Returns (merged, appended, in_file_dupes, already)."""
+    in_file_dupes = int(new_rows.duplicated(subset="user_name", keep="last").sum())
+    new_rows = new_rows.drop_duplicates(subset="user_name", keep="last")  # latest answer wins
+    existing = set(profiles.loc[profiles[SOURCE_COL] == REAL, "user_name"].astype(str))
+    fresh = new_rows[~new_rows["user_name"].isin(existing)]
+    merged = ensure_schema(pd.concat([profiles, fresh.astype(object)], ignore_index=True))
+    return merged, fresh, in_file_dupes, len(new_rows) - len(fresh)
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--input", default="jotform_responses.csv")
+    ap.add_argument("--input", default="jotform_responses.csv", help="survey CSV exported from Jotform")
     ap.add_argument("--profiles", default="profiles1.csv")
-    ap.add_argument("--keep-names", action="store_true", help="keep typed names instead of pseudonyms")
     ap.add_argument("--dry-run", action="store_true", help="report only, do not write")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
+    if not Path(args.input).exists():
+        sys.exit(f"Survey file not found: {args.input}\nPass the export with --input <file.csv>.")
     survey = pd.read_csv(args.input, encoding="utf-8-sig", dtype=str)
     profiles = load_profiles(args.profiles)
-    new_rows, rejected = convert(survey, args.keep_names)
+    new_rows, rejected, warnings = convert(survey, load_salt())
+    merged, fresh, in_file_dupes, already = merge(profiles, new_rows)
 
-    in_file_dupes = new_rows.duplicated(subset=DEDUPE_COLS).sum()
-    new_rows = new_rows.drop_duplicates(subset=DEDUPE_COLS)
-    existing = set(map(tuple, profiles[DEDUPE_COLS].astype(str).values))
-    is_new = [tuple(r) not in existing for r in new_rows[DEDUPE_COLS].astype(str).values]
-    fresh = new_rows[is_new]
-    already = len(new_rows) - len(fresh)
-
-    merged = pd.concat([profiles, fresh], ignore_index=True)[PROFILE_COLUMNS + [SOURCE_COL]]
-    merged["social_energy_rating"] = pd.to_numeric(merged["social_energy_rating"]).astype("Int64")  # keep 2, not 2.0
     if not args.dry_run:
         merged.to_csv(args.profiles, index=False)
 
@@ -183,11 +274,14 @@ def main():
     print(f"Rejected (bad/missing):     {len(rejected)}")
     for row_no, why in rejected:
         print(f"   row {row_no}: {why}")
-    print(f"Duplicates inside survey:   {in_file_dupes}")
+    for row_no, why in warnings:
+        print(f"   note, row {row_no}: {why}")
+    print(f"Repeat answers in survey:   {in_file_dupes} (same name or ID; latest kept)")
     print(f"Already in {args.profiles}: {already}")
     print(f"Appended as Real Student:   {len(fresh)}{'  (dry run - nothing written)' if args.dry_run else ''}")
     print(f"{args.profiles} now has {len(merged)} rows "
-          f"({(merged[SOURCE_COL] == REAL).sum()} Real Student, {(merged[SOURCE_COL] == BENCH).sum()} Benchmark)")
+          f"({(merged[SOURCE_COL] == REAL).sum()} Real Student, {(merged[SOURCE_COL] != REAL).sum()} Benchmark)")
+    return merged, rejected
 
 
 if __name__ == "__main__":
