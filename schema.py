@@ -8,7 +8,7 @@ Answer labels come from two sources:
   * the Jotform survey real students fill in (Early Bird / Night Owl,
     Quiet / Moderate / Social, Pet-Friendly / Not Pet-Friendly, smoking ...)
   * the 750 synthetic Benchmark profiles (Light / Heavy Sleeper, Has Cat / Has Dog ...)
-Both sets are kept as-is; matching.py knows how to compare them.
+Both sets are kept as-is; ENCODINGS below turns both into the same numbers.
 """
 import pandas as pd
 
@@ -34,11 +34,7 @@ CLEANLINESS = ["Organised", "Both", "Messy"]
 NOISE_LEVELS = ["Quiet", "Moderate", "Social", "Noisy"]  # Social = survey, Noisy = benchmark
 SMOKING = ["No", "Occasionally", "Yes"]
 
-PET_OWNERS = {"Has Cat": "cat", "Has Dog": "dog"}
-PETS_ACCEPTED = ["Pet-Friendly", "Okay with Roommate's Pets"]
-PETS_REJECTED = ["Not Pet-Friendly"]
-PETS_NONE = ["No Pets"]  # benchmark: owns no pet, tolerance not stated
-PET_OPTIONS = PETS_REJECTED + PETS_ACCEPTED + list(PET_OWNERS) + PETS_NONE
+PET_OPTIONS = ["Pet-Friendly", "Not Pet-Friendly"]  # survey: "Are you okay living with pets?"
 
 PAST_HABITS = ["Clean / Organised", "Quiet", "Same sleep schedule", "Non-smoker"]
 
@@ -49,6 +45,13 @@ ENCODINGS = {
     "cleanliness": {"Messy": 0.0, "Both": 0.5, "Organised": 1.0},
     "noise_preference": {"Quiet": 1.0, "Moderate": 0.5, "Social": 0.0, "Noisy": 0.0},
     "smoking": {"No": 1.0, "Occasionally": 0.5, "Yes": 0.0},
+    # Pets is a yes/no question, so it is 1 or 0: same answer = full points, different = 0.
+    # Benchmark pet owners and "Okay with Roommate's Pets" count as Pet-Friendly.
+    # Benchmark "No Pets" says nothing about living with pets, so it is left out.
+    "pets": {
+        "Pet-Friendly": 1.0, "Okay with Roommate's Pets": 1.0, "Has Cat": 1.0, "Has Dog": 1.0,
+        "Not Pet-Friendly": 0.0,
+    },
 }
 
 # Benchmark rows only have smoking_drinking; map the smoking part.

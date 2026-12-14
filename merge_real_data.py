@@ -107,10 +107,6 @@ def norm_smoking(v):
 
 def norm_pets(v):
     v = _clean(v)
-    if "cat" in v:
-        return "Has Cat"
-    if "dog" in v:
-        return "Has Dog"
     if re.search(r"\bnot\b|^no\b", v):
         return "Not Pet-Friendly"
     if "friendly" in v or re.match(r"(yes|okay|ok)\b", v):

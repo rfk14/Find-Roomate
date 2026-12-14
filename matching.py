@@ -1,10 +1,11 @@
 """
 matching.py - the whole matching idea in one small, explainable file.
 
-1. Hard rules: work shift must match (optional: same gender, no pet conflict).
+1. Hard rules: work shift must match (optional: same gender, same pet answer ...).
 2. Ordinal encoding: each scored habit answer becomes a number from 0.0 to 1.0.
+   Pets is yes/no, so it is 1 or 0.
 3. Manhattan similarity per habit: 1 - |you - them|  (1.0 = identical).
-   Pets use a conflict table instead (a pet owner vs "Not Pet-Friendly" = 0).
+   For pets this means: same answer = full points, different answer = 0.
 4. Match_Score = weighted average of the habit similarities, 0-100.
    A habit that either person did not answer is left out of the average
    rather than guessed.
@@ -13,11 +14,11 @@ The score shown in the app is this raw similarity. No calibration is applied.
 """
 import pandas as pd
 
-from schema import ENCODINGS, PET_OWNERS, PETS_ACCEPTED, PETS_NONE, PETS_REJECTED
+from schema import ENCODINGS
 
 # ---- Tier 1: hard rules ----
 HARD_RULES = ["work_shift"]
-OPTIONAL_HARD_RULES = ["gender", "pets"]  # pets = drop pairs with a pet conflict
+OPTIONAL_HARD_RULES = ["gender", "pets"]  # pets = keep only people with the same pet answer
 
 # ---- Tier 2: scored habits ----
 SOFT_HABITS = ["sleep_schedule", "sleep_type", "cleanliness", "noise_preference", "smoking", "pets"]
@@ -53,63 +54,30 @@ def encode(habit, value):
     return ENCODINGS[habit].get(_text(value))
 
 
-def _pet_kind(value):
-    v = _text(value)
-    if v in PET_OWNERS:
-        return PET_OWNERS[v]  # "cat" / "dog"
-    if v in PETS_ACCEPTED:
-        return "accepts"
-    if v in PETS_REJECTED:
-        return "rejects"
-    if v in PETS_NONE:
-        return "none"
-    return None
-
-
-def pet_similarity(a, b):
-    """Pet compatibility 0-1, or None if either answer is missing/unknown.
-
-    owner vs Not Pet-Friendly -> 0.0  (conflict)
-    cat owner vs dog owner    -> 0.5  (two different animals)
-    owner vs No Pets          -> 0.5  (benchmark: tolerance not stated)
-    Pet-Friendly vs Not       -> 0.5  (neither owns one yet)
-    everything else           -> 1.0
-    """
-    ka, kb = _pet_kind(a), _pet_kind(b)
-    if ka is None or kb is None:
-        return None
-    owners = {"cat", "dog"}
-    if ka in owners and kb in owners:
-        return 1.0 if ka == kb else 0.5
-    if ka in owners or kb in owners:
-        other = kb if ka in owners else ka
-        return {"rejects": 0.0, "accepts": 1.0, "none": 0.5}[other]
-    return 0.5 if {ka, kb} == {"accepts", "rejects"} else 1.0
-
-
-def pet_conflict(a, b):
-    """True when one person owns a pet and the other is Not Pet-Friendly."""
-    return pet_similarity(a, b) == 0.0
-
-
 def habit_similarity(habit, a, b):
     """Similarity 0-1 for one habit, or None if it cannot be compared."""
-    if habit == "pets":
-        return pet_similarity(a, b)
     ea, eb = encode(habit, a), encode(habit, b)
     if ea is None or eb is None:
         return None
     return 1.0 - abs(ea - eb)
 
 
+def same_answer(habit, a, b):
+    """Hard-rule check: True when both people gave the same answer.
+
+    Scored habits compare their numbers, so a benchmark "Has Dog" and a survey
+    "Pet-Friendly" count as the same pet answer.
+    """
+    if habit in ENCODINGS:
+        return habit_similarity(habit, a, b) == 1.0
+    return _text(a) == _text(b)
+
+
 def apply_hard_rules(pool, user, rules):
     """Keep candidates that pass every rule in `rules` (names from HARD_RULES / OPTIONAL_HARD_RULES)."""
     keep = pd.Series(True, index=pool.index)
     for rule in rules:
-        if rule == "pets":
-            keep &= ~pool["pets"].map(lambda v: pet_conflict(user.get("pets"), v))
-        else:
-            keep &= pool[rule].map(_text) == _text(user.get(rule))
+        keep &= pool[rule].map(lambda v, r=rule: same_answer(r, user.get(r), v))
     return pool[keep]
 
 
@@ -148,7 +116,7 @@ def breakdown(row, user):
     """Habit-by-habit lines: (label, your value, their value, similarity 0-1 or None)."""
     lines = []
     for habit in HARD_RULES:
-        same = _text(row.get(habit)) == _text(user.get(habit))
+        same = same_answer(habit, user.get(habit), row.get(habit))
         lines.append((HABIT_LABELS[habit], user.get(habit), row.get(habit), 1.0 if same else 0.0))
     for habit in SOFT_HABITS:
         sim = row.get(f"sim_{habit}")
