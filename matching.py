@@ -1,7 +1,9 @@
 """
 matching.py - the whole matching idea in one small, explainable file.
 
-1. Hard rules: work shift must match (optional: same gender, same pet answer ...).
+1. Deal-breakers (hard rules): work shift must match by default; you can also
+   require the same gender, cleanliness, noise, smoking or pet answer.
+   Anyone who breaks one is hidden, not just scored low.
 2. Ordinal encoding: each scored habit answer becomes a number from 0.0 to 1.0.
    Pets is yes/no, so it is 1 or 0.
 3. Manhattan similarity per habit: 1 - |you - them|  (1.0 = identical).
@@ -9,6 +11,8 @@ matching.py - the whole matching idea in one small, explainable file.
 4. Match_Score = weighted average of the habit similarities, 0-100.
    A habit that either person did not answer is left out of the average
    rather than guessed.
+5. score_parts() splits that score into points per habit, so the app can
+   show where the percent comes from.
 
 The score shown in the app is this raw similarity. No calibration is applied.
 """
@@ -81,6 +85,14 @@ def apply_hard_rules(pool, user, rules):
     return pool[keep]
 
 
+def resolve_weights(weights=None):
+    """Fill in missing weights from DEFAULT_WEIGHTS. If every weight is 0, all habits count equally."""
+    weights = DEFAULT_WEIGHTS | (weights or {})
+    if sum(weights[h] for h in SOFT_HABITS) <= 0:
+        weights = {h: 1.0 for h in SOFT_HABITS}
+    return weights
+
+
 def rank_matches(pool, user, weights=None):
     """
     Score every candidate in `pool` against `user` (a dict of habit answers).
@@ -90,10 +102,7 @@ def rank_matches(pool, user, weights=None):
     best-first. `weights` maps habit -> importance (missing keys use
     DEFAULT_WEIGHTS). If every weight is 0 the habits count equally.
     """
-    weights = DEFAULT_WEIGHTS | (weights or {})
-    if sum(weights[h] for h in SOFT_HABITS) <= 0:
-        weights = {h: 1.0 for h in SOFT_HABITS}
-
+    weights = resolve_weights(weights)
     out = pool.copy()
     score = pd.Series(0.0, index=out.index)
     used = pd.Series(0.0, index=out.index)
@@ -123,3 +132,28 @@ def breakdown(row, user):
         sim = None if sim is None or pd.isna(sim) else float(sim)
         lines.append((HABIT_LABELS[habit], user.get(habit), row.get(habit), sim))
     return lines
+
+
+def score_parts(row, weights=None):
+    """Where the percent comes from: (label, points earned, points possible) per habit.
+
+    Only habits both people answered count. Each one can give up to its share of
+    the total weight, so the possible points add up to 100 and the earned points
+    add up to the row's Match_Score.
+    Example: smoking has weight 1.5 out of a total of 6, so it is worth 25 points;
+    "No" vs "Occasionally" (similarity 0.5) earns 12.5 of them.
+    """
+    weights = resolve_weights(weights)
+    sims = {}
+    for habit in SOFT_HABITS:
+        sim = row.get(f"sim_{habit}")
+        if sim is not None and not pd.isna(sim) and weights[habit] > 0:
+            sims[habit] = float(sim)
+    total = sum(weights[h] for h in sims)
+    if total <= 0:
+        return []
+    parts = []
+    for habit, sim in sims.items():
+        possible = 100.0 * weights[habit] / total
+        parts.append((HABIT_LABELS[habit], possible * sim, possible))
+    return parts

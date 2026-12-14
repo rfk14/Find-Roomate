@@ -1,14 +1,24 @@
 """
 app.py - the screen people use.
 
-1. You answer the same questions as the student survey.
-2. Optional: pick your must-haves and how much each habit matters.
-3. The app ranks everyone with matching.py and shows your top 5 with a short reason.
+Left panel: you answer the same questions as the student survey, pick your
+deal-breakers and how much each habit counts, then press Find my matches.
+
+Dashboard (right):
+1. Summary numbers: how many people were compared and passed your deal-breakers.
+2. Your top 5 matches. Each shows its percent, what is the same or different,
+   the points each question gave ("Why 82%?"), and 1-5 stars to rate the match.
+3. A table of everyone, ranked, and what the ratings so far suggest.
 """
+import uuid
+
 import pandas as pd
 import streamlit as st
 
-from matching import DEFAULT_WEIGHTS, HABIT_LABELS, apply_hard_rules, breakdown, rank_matches
+from matching import (
+    DEFAULT_WEIGHTS, HABIT_LABELS, apply_hard_rules, breakdown, rank_matches, score_parts,
+)
+from ratings import MIN_RATINGS, RATED_HABITS, load_ratings, save_rating, suggest_weights
 from schema import (
     CLEANLINESS, PET_OPTIONS, REAL, SLEEP_SCHEDULES, SMOKING, SOURCE_COL, WORK_SHIFTS, ensure_schema,
 )
@@ -26,10 +36,10 @@ QUESTIONS = {
     "smoking": ("Do you smoke?", SMOKING),
     "pets": ("Are you okay living with pets?", PET_OPTIONS),
 }
-MUST_HAVE_OPTIONS = ["work_shift", "gender", "cleanliness", "noise_preference", "smoking", "pets"]
+DEAL_BREAKER_OPTIONS = ["work_shift", "gender", "cleanliness", "noise_preference", "smoking", "pets"]
 WEIGHTED_HABITS = ["sleep_schedule", "cleanliness", "noise_preference", "smoking", "pets"]
 
-st.set_page_config(page_title="Roommate Matchmaker", page_icon="🏠", layout="centered")
+st.set_page_config(page_title="Roommate Matchmaker", page_icon="🏠", layout="wide")
 
 
 # ---------------------------------------------------------------- data helpers
@@ -50,6 +60,27 @@ def save_profile(profile):
     )
     load_data.clear()
     return True
+
+
+def session_code():
+    """A random code for this visit, so re-rating a match replaces the old rating. Not a name."""
+    if "session" not in st.session_state:
+        st.session_state["session"] = uuid.uuid4().hex[:8]
+    return st.session_state["session"]
+
+
+def on_rate(key, match):
+    """Runs when someone clicks the stars under a match."""
+    choice = st.session_state.get(key)  # 0-4, or None when the stars are cleared
+    if choice is not None:
+        save_rating(match, choice + 1, session_code())
+        st.session_state["just_rated"] = match["user_name"]
+
+
+def use_suggested_weights(suggested):
+    """Move the sliders to the weights the ratings suggest (sliders go 0-5, weights 0-2.5)."""
+    for habit, weight in suggested.items():
+        st.session_state[f"weight_{habit}"] = max(0, min(5, round(weight * 2)))
 
 
 # ------------------------------------------------------------- result helpers
@@ -82,86 +113,172 @@ def reason(rows):
     return " ".join(f"**{word}:** {', '.join(groups[word])}." for word in ["Same", "Close", "Different"] if word in groups)
 
 
-def show_match(rank, row, me):
-    kind = "Real student" if row[SOURCE_COL] == REAL else "Sample profile"
+def show_match(rank, row, me, weights):
     score = row["Match_Score"]
     rows = answer_rows(row, me)
     with st.container(border=True):
-        st.markdown(f"#### {rank}. {row['user_name']}")
-        st.caption(kind)
-        st.progress(int(round(score)), text=f"{score:.0f}% match")
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown(f"#### {rank}. {row['user_name']}")
+            if rank == 1:
+                st.badge("Best match", icon=":material/star:", color="green")
+            if row[SOURCE_COL] == REAL:
+                st.badge("Real student", icon=":material/school:", color="blue")
+            else:
+                st.badge("Sample profile", color="gray")
+        st.progress(score / 100, text=f"**{score:.0f}% match**")
         st.markdown(reason(rows))
-        with st.expander("Compare answers"):
+
+        with st.expander(f"Why {score:.0f}%?"):
+            st.caption("Each habit is worth part of 100 points. Same answer = all its points, different = none.")
+            for label, earned, possible in score_parts(row, weights):
+                st.progress(earned / possible, text=f"{label}: {earned:.0f} of {possible:.0f} points")
             st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
+        st.caption("Would you live with them?")
+        key = f"stars_{row.name}"  # row.name = the profile's row number, unique even if names repeat
+        match = {"user_name": row["user_name"], "Match_Score": score} | {
+            f"sim_{h}": row.get(f"sim_{h}") for h in RATED_HABITS
+        }
+        st.feedback("stars", key=key, on_change=on_rate, args=(key, match))
 
-# ------------------------------------------------------------------- the page
-st.title("🏠 Roommate Matchmaker")
-st.write(
-    "Answer the same questions as the student survey. The app compares your answers with "
-    "everyone else's and shows the people you would most likely live well with, and why."
-)
 
-with st.form("answers"):
-    st.header("1. Your answers")
-    me = {habit: st.radio(question, options, horizontal=True, key=habit)
-          for habit, (question, options) in QUESTIONS.items()}
+def show_ratings_tab(weights):
+    ratings = load_ratings()
+    left, right = st.columns(2)
+    left.metric("Ratings so far", len(ratings), border=True)
+    right.metric("Average stars", f"{ratings['stars'].mean():.1f} ★" if len(ratings) else "–", border=True)
 
-    st.header("2. What matters to you")
-    st.caption("Optional. The defaults work well.")
-    with st.expander("Must-haves: only show people with the same answer"):
-        must_haves = [h for h in MUST_HAVE_OPTIONS
-                      if st.checkbox(HABIT_LABELS[h], value=(h == "work_shift"), key=f"must_{h}")]
-    with st.expander("How much each habit counts"):
-        st.caption("0 = ignore it, 5 = very important. Smoking starts highest because it mattered most in the training data.")
-        weights = {h: st.slider(HABIT_LABELS[h], 0, 5, int(DEFAULT_WEIGHTS[h] * 2), key=f"weight_{h}")
-                   for h in WEIGHTED_HABITS}
-    real_only = st.toggle("Only compare with real students (hide the 750 sample profiles)")
+    suggested = suggest_weights(ratings)
+    if suggested is None:
+        st.info(
+            f"After {MIN_RATINGS} ratings, this shows which habits matter most to students: "
+            "a habit counts more when matching on it goes with more stars."
+        )
+        return
+    table = pd.DataFrame({
+        "Habit": [HABIT_LABELS[h] for h in suggested],
+        "Your slider (0-5)": [weights[h] for h in suggested],
+        "Suggested by ratings (0-5)": [max(0, min(5, round(w * 2))) for w in suggested.values()],
+    })
+    st.dataframe(table, hide_index=True, width="stretch")
+    st.button("Use these weights", on_click=use_suggested_weights, args=(suggested,), type="primary")
 
-    st.divider()
-    nickname = st.text_input("Nickname (optional)", help="Use a nickname, not your full name.")
-    save = st.checkbox("Save my answers so other students can be matched with me")
-    submitted = st.form_submit_button("Find my matches", type="primary", width="stretch")
+
+# ------------------------------------------------------------- left panel
+with st.sidebar:
+    st.title("🏠 Roommate Matchmaker")
+    st.caption("Answer like you did in the student survey.")
+    with st.form("answers", border=False):
+        me = {
+            habit: st.segmented_control(question, options, default=options[0], required=True, key=habit, width="stretch")
+            for habit, (question, options) in QUESTIONS.items()
+        }
+
+        st.divider()
+        deal_breakers = st.pills(
+            "Deal-breakers",
+            DEAL_BREAKER_OPTIONS,
+            selection_mode="multi",
+            default=["work_shift"],
+            format_func=HABIT_LABELS.get,
+            key="deal_breakers",
+            help="People with a different answer on these are hidden, not just scored lower.",
+        )
+        with st.expander("How much each habit counts"):
+            st.caption("0 = ignore it, 5 = very important. Smoking starts highest because it mattered most in the training data.")
+            weights = {h: st.slider(HABIT_LABELS[h], 0, 5, int(DEFAULT_WEIGHTS[h] * 2), key=f"weight_{h}")
+                       for h in WEIGHTED_HABITS}
+        real_only = st.toggle("Only real students", help="Hide the 750 sample profiles.")
+
+        st.divider()
+        nickname = st.text_input("Nickname (optional)", help="Use a nickname, not your full name.")
+        save = st.checkbox("Save my answers so others can match with me")
+        submitted = st.form_submit_button("Find my matches", type="primary", width="stretch", icon=":material/search:")
 
 if submitted:
     st.session_state["searched"] = True
     if save and not nickname.strip():
-        st.error("To save your answers, please add a nickname.")
+        st.sidebar.error("To save your answers, please add a nickname.")
     elif save:
-        profile = {"user_name": nickname.strip()} | me
-        if save_profile(profile):
-            st.success(f"Saved as {nickname.strip()}.")
+        if save_profile({"user_name": nickname.strip()} | me):
+            st.sidebar.success(f"Saved as {nickname.strip()}.")
         else:
-            st.info("That nickname is already saved.")
+            st.sidebar.info("That nickname is already saved.")
+
+if rated := st.session_state.pop("just_rated", None):
+    st.toast(f"Thanks! Your rating for {rated} is saved.", icon="⭐")
+
+# --------------------------------------------------------------- dashboard
+everyone = load_data()
 
 if not st.session_state.get("searched"):
-    st.info("Answer the questions above, then press **Find my matches**.")
+    st.title("Find a roommate you'd live well with")
+    st.write("The app compares your everyday habits with other students and shows who fits you best, and why.")
+    steps = st.columns(3)
+    for col, (icon, title, text) in zip(steps, [
+        (":material/edit_note:", "1. Answer", "Seven quick questions on the left (on a phone, tap the arrow at the top left)."),
+        (":material/block:", "2. Pick deal-breakers", "Anyone who clashes on these is hidden."),
+        (":material/star:", "3. See and rate", "Your top 5, the points behind each percent, and 1 to 5 stars."),
+    ]):
+        with col.container(border=True, height="stretch"):
+            st.markdown(f"#### {icon} {title}")
+            st.write(text)
+    real_count = int((everyone[SOURCE_COL] == REAL).sum())
+    stats = st.columns(3)
+    stats[0].metric("Profiles", len(everyone), border=True)
+    stats[1].metric("Real students", real_count, border=True)
+    stats[2].metric("Sample profiles", len(everyone) - real_count, border=True)
     st.stop()
 
-# ----------------------------------------------------------------- results
-st.header("3. Your top matches")
-pool = load_data()
+pool = everyone
 if real_only:
     pool = pool[pool[SOURCE_COL] == REAL]
 if nickname.strip():  # do not match you with your own saved profile
     pool = pool[~((pool["user_name"] == nickname.strip()) & (pool[SOURCE_COL] == REAL))]
 
+st.title("Your matches")
+if deal_breakers:
+    st.caption("Deal-breakers: " + ", ".join(HABIT_LABELS[d] for d in deal_breakers))
+
 if pool.empty:
-    st.warning("There are no real student profiles yet. Turn off **Only compare with real students** to see sample profiles.")
+    st.warning("There are no real student profiles yet. Turn off **Only real students** to see sample profiles.")
     st.stop()
 
-passed = apply_hard_rules(pool, me, must_haves)
-st.write(f"**{len(passed)}** of {len(pool)} people share your must-haves.")
+passed = apply_hard_rules(pool, me, deal_breakers)
 if passed.empty:
-    st.warning("Nobody shares all your must-haves. Open **Must-haves** above, untick one, and search again.")
+    hint = ""
+    if "gender" in deal_breakers and pool["gender"].isna().all():
+        hint = " The sample profiles have no gender, so the Gender deal-breaker hides all of them."
+    st.warning(f"Nobody passes all your deal-breakers.{hint} Remove one on the left and search again.")
     st.stop()
 
 ranked = rank_matches(passed, me, weights)
-for rank, (_, row) in enumerate(ranked.head(TOP_N).iterrows(), start=1):
-    show_match(rank, row, me)
+top = ranked.head(TOP_N)
 
-with st.expander("See everyone, ranked"):
+kpis = st.columns(4)
+kpis[0].metric("People compared", len(pool), border=True)
+kpis[1].metric("Pass your deal-breakers", len(passed), border=True)
+kpis[2].metric("Best match", f"{top['Match_Score'].iloc[0]:.0f}%", border=True)
+kpis[3].metric(f"Top {len(top)} average", f"{top['Match_Score'].mean():.0f}%", border=True)
+
+tab_top, tab_all, tab_ratings = st.tabs([
+    ":material/favorite: Top matches", ":material/table: Everyone", ":material/insights: Ratings",
+])
+with tab_top:
+    cards = st.columns(2)
+    for rank, (_, row) in enumerate(top.iterrows(), start=1):
+        with cards[(rank - 1) % 2]:
+            show_match(rank, row, me, weights)
+
+with tab_all:
     table = ranked[["user_name", SOURCE_COL, "Match_Score", *QUESTIONS]].copy()
-    table["Match_Score"] = table["Match_Score"].round().astype(int)
-    table = table.rename(columns={"user_name": "Name", "Match_Score": "Match %", **HABIT_LABELS})
-    st.dataframe(table, hide_index=True, width="stretch")
+    table = table.rename(columns={"user_name": "Name", "Match_Score": "Match", **HABIT_LABELS})
+    st.dataframe(
+        table, hide_index=True, width="stretch",
+        column_config={"Match": st.column_config.ProgressColumn("Match", min_value=0, max_value=100, format="%.0f%%")},
+    )
+
+with tab_ratings:
+    show_ratings_tab(weights)
+
+st.caption("Research prototype. The 750 sample profiles are made up; real students are marked as such.")

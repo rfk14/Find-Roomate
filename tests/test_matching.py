@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from matching import apply_hard_rules, habit_similarity, rank_matches
+from matching import apply_hard_rules, habit_similarity, rank_matches, score_parts
 from schema import ensure_schema
 
 
@@ -71,3 +71,24 @@ def test_benchmark_rows_get_smoking_and_sleep_schedule():
     ]))
     assert df["smoking"].tolist()[0] == "Yes" and pd.isna(df["smoking"].tolist()[1])
     assert df["sleep_schedule"].tolist() == ["Early Bird", "Night Owl"]
+
+
+def test_score_parts_add_up_to_the_match_score():
+    pool = pd.DataFrame([{"user_name": "A", "cleanliness": "Organised", "smoking": "Occasionally",
+                          "pets": "Not Pet-Friendly", "sleep_schedule": "Early Bird"}])
+    user = {"cleanliness": "Organised", "smoking": "No", "pets": "Pet-Friendly", "sleep_schedule": "Early Bird"}
+    weights = {"cleanliness": 2, "smoking": 3, "pets": 2, "sleep_schedule": 1}
+    row = rank_matches(pool, user, weights).iloc[0]
+    parts = {label: (earned, possible) for label, earned, possible in score_parts(row, weights)}
+    assert sum(p for _, p in parts.values()) == pytest.approx(100.0)
+    assert sum(e for e, _ in parts.values()) == pytest.approx(row["Match_Score"])
+    assert parts["Smoking"] == pytest.approx((18.75, 37.5))  # 3 of 8 weight, "No" vs "Occasionally" = half
+    assert parts["Pets"] == pytest.approx((0.0, 25.0))      # different answer, no points
+
+
+def test_score_parts_skip_unanswered_and_zero_weight_habits():
+    pool = pd.DataFrame([{"user_name": "A", "cleanliness": "Organised", "smoking": None, "pets": "Pet-Friendly"}])
+    user = {"cleanliness": "Organised", "smoking": "No", "pets": "Pet-Friendly"}
+    weights = {"pets": 0}
+    row = rank_matches(pool, user, weights).iloc[0]
+    assert [label for label, _, _ in score_parts(row, weights)] == ["Cleanliness"]

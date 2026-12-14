@@ -15,10 +15,16 @@ jupyter lab data_demo.ipynb   # the notebook
 
 ## How It Works
 
-- **Deal-breakers:** Work shift must match by default. You can also require the same gender, or make cleanliness, noise, smoking or pets must-match rules.
+- **Deal-breakers:** Work shift must match by default. You can also tap gender, cleanliness, noise, smoking or pets to make them must-match. Anyone with a different answer is hidden, not just scored low.
 - **Habit scoring:** Sleep schedule, cleanliness, noise, smoking and pets each become a number from 0 to 1, and the closer two people are, the higher the score. You choose how much each habit matters. A habit one person didn't answer is left out of their score instead of guessed.
 - **Pets:** the survey asks "Are you okay living with pets?" (yes or no). Same answer gets full pet points, different answer gets zero. In the sample profiles, pet owners count as pet-friendly, and "No Pets" is left out because it doesn't answer that question.
+- **Why this score:** each habit is worth part of 100 points (its share of the total weight). Under every match, "Why 82%?" shows how many of those points each habit earned; together they add up to the percent.
+- **Rate your match:** under every match you can give 1 to 5 stars for "Would you live with them?". Ratings go to `match_ratings.csv` (git-ignored): the stars, the match's profile name and how similar the two were on each habit. The person rating is only a random visit code, never a name. After 10 ratings, the Ratings tab suggests weights: a habit counts more when matching on it goes with more stars, and one click moves the sliders there.
 - **No black boxes:** Everything is simple enough to explain in a sentence.
+
+### The screen
+
+The left panel holds the survey questions, deal-breakers and weights. The dashboard shows summary numbers, your top 5 matches as cards, a ranked table of everyone, and the ratings so far. The theme in `.streamlit/config.toml` follows the device's light or dark mode; people can switch in the menu (top right, Settings).
 
 The percentage in the app is this raw habit similarity. No calibration is applied in the app.
 
@@ -56,13 +62,15 @@ pytest
 | File | What it does |
 |---|---|
 | `app.py` | The Streamlit app |
-| `matching.py` | The scoring logic |
+| `matching.py` | The scoring logic, including the points per habit |
+| `ratings.py` | Saves the 1-5 star ratings and suggests weights from them |
+| `.streamlit/config.toml` | The app's colors, font, and light/dark themes |
 | `schema.py` | Column names and answer labels shared by the app, scoring and import |
 | `merge_real_data.py` | Adds survey answers to `profiles1.csv` |
 | `data_demo.ipynb` | Benchmark on `training_data.csv` and charts |
 | `profiles1.csv` | Candidate profiles |
 | `training_data.csv` | 1,333 rated pairs used for the notebook benchmark |
-| `tests/` | pytest tests; the survey fixture uses made-up names |
+| `tests/` | pytest tests, including a click-through of the app; the survey fixture uses made-up names |
 
 ## Note
 

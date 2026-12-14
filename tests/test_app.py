@@ -1,0 +1,56 @@
+"""Runs the real app.py with the sample profiles, like a person clicking through it."""
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+import ratings
+
+APP = str(Path(__file__).resolve().parents[1] / "app.py")
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    monkeypatch.setattr(ratings, "RATINGS_PATH", tmp_path / "match_ratings.csv")  # never touch the real file
+    return AppTest.from_file(APP, default_timeout=60).run()
+
+
+def test_start_screen_shows_profile_counts(app):
+    assert not app.exception
+    assert {m.label: m.value for m in app.metric}["Profiles"] == "750"
+
+
+def test_search_shows_dashboard_and_top_5(app):
+    app.button[0].click().run()  # Find my matches
+    assert not app.exception
+    labels = [m.label for m in app.metric]
+    assert "Pass your deal-breakers" in labels and "Best match" in labels
+    assert len(app.get("feedback")) == 5  # one star rating per top match
+
+
+def test_rating_a_match_is_saved(app):
+    app.button[0].click().run()
+    app.get("feedback")[0].set_value(3).run()  # 4th star = 4 out of 5
+    assert not app.exception
+    saved = ratings.load_ratings()
+    assert saved["stars"].tolist() == [4]
+
+
+def test_gender_deal_breaker_explains_empty_result(app):
+    pills = next(b for b in app.get("button_group") if b.key == "deal_breakers")
+    pills.set_value(["work_shift", "gender"])
+    app.button[0].click().run()
+    assert "no gender" in app.warning[0].value
+
+
+def test_use_these_weights_moves_the_sliders(app):
+    for i in range(12):  # matching on smoking went with 5 stars, everything else with nothing
+        smoke = float(i % 2)
+        sims = {"smoking": smoke, "cleanliness": 1.0 - smoke}
+        ratings.save_rating({"user_name": f"P{i}", "Match_Score": 50} | {f"sim_{h}": sims.get(h) for h in ratings.RATED_HABITS},
+                            5 if smoke else 1, f"s{i}")
+    app.button[0].click().run()
+    next(b for b in app.button if b.label == "Use these weights").click().run()
+    assert not app.exception
+    sliders = {s.key: s.value for s in app.slider}
+    assert sliders["weight_smoking"] == 3 and sliders["weight_cleanliness"] == 0

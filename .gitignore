@@ -9,3 +9,6 @@ jotform_responses.csv
 Student_Roommate_Compatibility*.csv
 *_responses*.csv
 .agents/
+
+# ratings from the app are real student data
+match_ratings.csv
