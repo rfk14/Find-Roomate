@@ -15,9 +15,9 @@ jupyter lab data_demo.ipynb   # the notebook
 
 ## How It Works
 
-- **Deal-breakers:** Work shift must match by default. You can also require the same gender, rule out pet conflicts (a pet owner and someone who is not pet-friendly), or make cleanliness, noise or smoking exact-match rules.
+- **Deal-breakers:** Work shift must match by default. You can also require the same gender, or make cleanliness, noise, smoking or pets must-match rules.
 - **Habit scoring:** Sleep schedule, cleanliness, noise, smoking and pets each become a number from 0 to 1, and the closer two people are, the higher the score. You choose how much each habit matters. A habit one person didn't answer is left out of their score instead of guessed.
-- **Pets:** owning a cat and owning a dog is a 50% pet match, not 100%. A pet owner and someone who is "Not Pet-Friendly" score 0.
+- **Pets:** the survey asks "Are you okay living with pets?" (yes or no). Same answer gets full pet points, different answer gets zero. In the sample profiles, pet owners count as pet-friendly, and "No Pets" is left out because it doesn't answer that question.
 - **No black boxes:** Everything is simple enough to explain in a sentence.
 
 The percentage in the app is this raw habit similarity. No calibration is applied in the app.

@@ -1,0 +1,5 @@
+# Dark blue buttons and highlights: white text on this blue is easy to read
+# (Streamlit's default red is too light for small white text).
+[theme]
+base = "light"
+primaryColor = "#1F4E9C"
