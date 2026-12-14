@@ -1,6 +1,6 @@
 # 🏠 Roommate Matchmaker AI
 
-Finds you a compatible roommate. It first removes anyone who breaks your deal-breakers, then scores the rest on everyday living habits. A simple linear regression then adjusts those scores so the percentages reflect how well people actually get along.
+Finds you a compatible roommate. It first removes anyone who breaks your deal-breakers, then scores the rest on everyday living habits.
 
 ## Quick Start
 
@@ -15,26 +15,41 @@ jupyter lab data_demo.ipynb   # the notebook
 
 ## How It Works
 
-- **Deal-breakers:** Work shift and sleep type must match, and you can add cleanliness, noise or pets as deal-breakers too.
-- **Habit scoring:** Each habit answer becomes a number from 0 to 1. The closer two people are, the higher the score. You choose how much each habit matters.
-- **Linear calibration:** Raw scores run too high or low, so we fit one straight line on 1,066 rated pairs: `0.66 × raw + 25.40`.
+- **Deal-breakers:** Work shift must match by default. You can also require the same gender, rule out pet conflicts (a pet owner and someone who is not pet-friendly), or make cleanliness, noise or smoking exact-match rules.
+- **Habit scoring:** Sleep schedule, cleanliness, noise, smoking and pets each become a number from 0 to 1, and the closer two people are, the higher the score. You choose how much each habit matters. A habit one person didn't answer is left out of their score instead of guessed.
+- **Pets:** owning a cat and owning a dog is a 50% pet match, not 100%. A pet owner and someone who is "Not Pet-Friendly" score 0.
 - **No black boxes:** Everything is simple enough to explain in a sentence.
 
-Results on 267 pairs the model never saw:
+The percentage in the app is this raw habit similarity. No calibration is applied in the app.
+
+### Notebook benchmark (separate data)
+
+`data_demo.ipynb` tests the same idea on `training_data.csv`, 1,333 rated pairs with their own four habits (cleanliness, noise, smoking, pets). On the 267 pairs held out for testing:
 
 | Model | Average error (MAE) | Correlation (r) |
 |---|---|---|
 | Always guess the average | 14.41% | n/a |
 | Raw habit similarity | 10.53% | 0.814 |
-| **With linear calibration** | **8.43%** | **0.814** |
+| Raw similarity + linear fit (`0.66 × raw + 25.40`) | 8.43% | 0.814 |
+
+That linear fit was learned on those pairs only, so it is not used to rescale the app's scores. Smoking was the habit most linked to a good pairing in that data (r = 0.55), so it gets the highest default weight.
 
 ## Adding Real Student Data
 
-1. Download the survey answers from Jotform (Submissions → Download → CSV) and save the file as `jotform_responses.csv` in this folder.
-2. Preview with `python merge_real_data.py --dry-run`.
-3. Add the answers with `python merge_real_data.py`.
+1. Download the survey answers from Jotform (Submissions → Download → CSV) into this folder.
+2. Preview: `python merge_real_data.py --input <your-file>.csv --dry-run`
+3. Add them: `python merge_real_data.py --input <your-file>.csv`
 
-Duplicates are skipped, so it's safe to re-run. Names are replaced with pseudonyms unless you add `--keep-names`, and this repo is public, so only keep names if people agreed.
+The import reads shift, sleep schedule, cleanliness, noise, smoking, pets, gender, the 1-10 past-roommate score and the past-roommate habits. Rows missing a required answer are listed and skipped; the past-roommate questions may be blank.
+
+Names are never written. Each person gets a pseudonym such as `Student-3f9a1c2e`, made from their name with a secret random key stored in `.pseudonym_salt`. That file and survey exports are git-ignored; keep the salt file if you want re-runs to recognise the same people, and never commit it. People already imported are skipped, so it's safe to re-run on a bigger export.
+
+## Tests
+
+```bash
+pip install pytest
+pytest
+```
 
 ## Project Files
 
@@ -42,10 +57,12 @@ Duplicates are skipped, so it's safe to re-run. Names are replaced with pseudony
 |---|---|
 | `app.py` | The Streamlit app |
 | `matching.py` | The scoring logic |
+| `schema.py` | Column names and answer labels shared by the app, scoring and import |
 | `merge_real_data.py` | Adds survey answers to `profiles1.csv` |
-| `data_demo.ipynb` | Calibration, benchmark and charts |
+| `data_demo.ipynb` | Benchmark on `training_data.csv` and charts |
 | `profiles1.csv` | Candidate profiles |
-| `training_data.csv` | 1,333 rated pairs used for calibration |
+| `training_data.csv` | 1,333 rated pairs used for the notebook benchmark |
+| `tests/` | pytest tests; the survey fixture uses made-up names |
 
 ## Note
 
