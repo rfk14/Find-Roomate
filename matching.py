@@ -255,6 +255,22 @@ def rank_by_cosine(pool, user, weights=None):
     return out.sort_values(["Match_Score", "habits_compared"], ascending=False, kind="stable")
 
 
-def rank(pool, user, weights=None, method="weighted"):
-    """Rank candidates with either method ("weighted" or "cosine")."""
+def rank(pool, user, weights=None, method="weighted", tie_seed=None):
+    """Rank candidates with either method ("weighted" or "cosine").
+
+    People with the same score cannot be told apart by their answers. Without
+    tie_seed they keep file order, which always puts the earliest profiles
+    first. With tie_seed (an int) the pool is shuffled first, so ties come out
+    in a random order that stays the same for the same seed.
+    """
+    if tie_seed is not None:
+        pool = pool.sample(frac=1, random_state=tie_seed % 2**32)
     return rank_by_cosine(pool, user, weights) if method == "cosine" else rank_matches(pool, user, weights)
+
+
+def tied_at_top(ranked):
+    """How many people share the best Match_Score (rounded so float noise is not a difference)."""
+    if ranked.empty:
+        return 0
+    scores = ranked["Match_Score"].round(6)
+    return int((scores == scores.iloc[0]).sum())

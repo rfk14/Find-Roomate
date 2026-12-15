@@ -7,7 +7,7 @@ The app is a **content-based recommender**: it recommends people (items) to a st
 1. **Input:** the student's answers to the survey (work shift, gender, sleep schedule, cleanliness, noise, smoking, pets).
 2. **Hard filters (deal-breakers):** the student picks which answers must be the same (work shift by default; gender, cleanliness, noise, smoking and pets can be added). Candidates with a different or blank answer on a deal-breaker are removed. This is a filter, not a score. The 750 sample profiles have no gender, so a Gender deal-breaker removes all of them, and the app says so.
 3. **Scoring:** every remaining candidate gets a similarity from 0 to 100 with one of the two methods below.
-4. **Ranking:** candidates are sorted by score, and the top $k = 5$ are shown with the points each habit contributed.
+4. **Ranking:** candidates are sorted by score, and the top $k = 5$ are shown with the points each habit contributed. People with exactly the same score cannot be told apart by their answers, so ties are put in a random order, fixed for one visit (`rank(..., tie_seed=...)`); without that, the earliest profiles in the file would always come first. When several people share the best score, all of them get the "Best match" badge and the app says how many there are.
 5. **Feedback:** the student can rate each match from 1 to 5 stars. The ratings are stored in `match_ratings.csv`; after 10 ratings the app suggests weights from them (each habit's weight follows the correlation between its similarity and the stars), and the student decides whether to use them.
 
 Scored habits: sleep schedule, cleanliness, noise, smoking and pets. Default weights $w$ are equal (2 for each habit; 1 for sleep type, which only the sample profiles have). They were chosen by training and 5-fold validation on rated pairs (section 5). A habit that either person left blank is left out instead of guessed.
@@ -99,6 +99,8 @@ fitted by non-negative least squares (`scipy.optimize.nnls`), so no habit can co
 ## 6. Assumptions and limitations
 
 - **Different population.** The rated pairs come from another dataset (other universities, four habits, more answer levels). The class survey (75 students) has no pair ratings, so the results show how the methods behave, not how they do on this class.
+- **Unknown origin of the scores.** How `compatibility_score` in the rated pairs was produced (people rating real roommates, or a formula) is not recorded in this repository. If it came from a formula, training partly recovers that formula, and the test numbers are an upper bound for real students.
+- **Ties.** Six questions with two or three answers each give few distinct scores. For a typical real student, 2 people share the best score; for 11% of them, 5 or more do. The app says so and orders ties at random.
 - **Simulated candidate lists.** Real users rank many candidates; the evaluation builds lists from independent pairs, which is an approximation.
 - **Threshold choice.** "Good match = 80+" is a choice. Other thresholds move Precision@5 but not NDCG@5, which uses the scores directly.
 - **Weights from another population.** The weights were trained and validated on rated pairs from another dataset; sleep schedule and work shift are not in that data. The class survey has no ratings of pairs, only of past roommates. After 10 star ratings the app suggests weights from the class's own ratings (one correlation per habit), and the student decides whether to use them.

@@ -11,7 +11,8 @@ Dashboard (right):
 3. A table of everyone, ranked, and what the ratings so far suggest, with
    buttons to download the ratings and saved answers.
 4. Evaluation: how well each matching method (weighted score or cosine
-   similarity) ranks good roommates first, measured on rated pairs.
+   similarity) ranks good roommates first, measured on rated pairs, and the
+   training / validation / test results behind the default weights.
 """
 import uuid
 from pathlib import Path
@@ -22,8 +23,9 @@ import streamlit as st
 import evaluate
 from matching import (
     DEAL_BREAKER_OPTIONS, DEFAULT_DEAL_BREAKERS, DEFAULT_WEIGHTS, HABIT_LABELS, METHODS, apply_hard_rules, breakdown,
-    rank, score_parts,
+    rank, score_parts, tied_at_top,
 )
+import pipeline
 from ratings import MIN_RATINGS, RATED_HABITS, RATINGS_PATH, load_ratings, save_rating, suggest_weights
 import schema
 from schema import (
@@ -127,13 +129,13 @@ def reason(rows):
     return " ".join(f"**{word}:** {', '.join(groups[word])}." for word in ["Same", "Close", "Different"] if word in groups)
 
 
-def show_match(position, row, me, weights, method):
+def show_match(position, row, me, weights, method, is_best):
     score = row["Match_Score"]
     rows = answer_rows(row, me)
     with st.container(border=True):
         with st.container(horizontal=True, vertical_alignment="center"):
             st.markdown(f"#### {position}. {row['user_name']}")
-            if position == 1:
+            if is_best:
                 st.badge("Best match", icon=":material/star:", color="green")
             if row[SOURCE_COL] == REAL:
                 st.badge("Real student", icon=":material/school:", color="blue")
@@ -210,6 +212,37 @@ def pair_evaluation():
     return evaluate.evaluate_pairs()
 
 
+@st.cache_data
+def training_results():
+    """The weights learned from the training pairs and the saved pipeline.py results."""
+    learned = pipeline.learn(pd.read_csv(pipeline.TRAIN_PATH))
+    results = pd.read_csv(pipeline.RESULTS_PATH)
+    return learned, results
+
+
+def show_training_section():
+    st.markdown("#### Training, validation and test")
+    learned, results = training_results()
+    table = results.rename(columns={"stage": "Stage", "candidate": "Weights"})[
+        ["Stage", "Weights", "weighted P@5", "weighted NDCG@5", "weighted r"]
+    ]
+    st.dataframe(table.round(3), hide_index=True, width="stretch")
+    learned_text = ", ".join(f"{HABIT_LABELS[h].lower()} {w * 2:.0f}" for h, w in learned.items())
+    st.write(
+        f"Training (non-negative least squares on 1,066 pairs) learned these slider weights: {learned_text}. "
+        "5-fold validation scored them against equal weights and two hand-made sets. Learned and equal weights "
+        "are a tie (within one standard error), so the simpler equal weights are the default; the survey-only "
+        "rule is clearly worse. The test row is the chosen weights on the 267 held-out pairs, used once."
+    )
+    st.button("Try the learned weights", on_click=use_suggested_weights, args=(learned,),
+              help="Moves the sliders under 'How much each habit counts' to the learned weights.")
+    st.caption(
+        "The rated pairs come from another student roommate dataset, not this class, so these numbers show the "
+        "method works on rated data; they are not proof for our students. The star ratings collected in this app "
+        "are the way to check it on our own students (Ratings tab)."
+    )
+
+
 def show_evaluation_tab():
     st.markdown("#### Which method ranks good roommates first?")
     st.write(
@@ -233,6 +266,7 @@ def show_evaluation_tab():
     if by_ratings is not None:
         st.markdown("#### On your students' star ratings")
         st.dataframe(by_ratings.round(3), hide_index=True, width="stretch")
+    show_training_section()
 
 
 # ------------------------------------------------------------- left panel
@@ -263,7 +297,7 @@ with st.sidebar:
         )
         with st.expander("How much each habit counts"):
             st.caption("0 = ignore it, 5 = very important. Every habit starts at 4: training and validation on "
-                       "1,066 rated roommate pairs found no gain from weighting them differently. See the README.")
+                       "1,066 rated roommate pairs found no gain from weighting them differently. See the Evaluation tab.")
             weights = {h: st.slider(HABIT_LABELS[h], 0, 5, int(DEFAULT_WEIGHTS[h] * 2), key=f"weight_{h}")
                        for h in WEIGHTED_HABITS}
         real_only = st.toggle("Only real students", value=has_real, help="On: match only with students who took the survey. Off: include the 750 sample profiles.")
@@ -331,14 +365,23 @@ if passed.empty:
 if gender_note:
     st.info(gender_note, icon=":material/info:")
 
-ranked = rank(passed, me, weights, method)
+# Same seed for the whole visit, so the order of tied people does not jump around between clicks.
+ranked = rank(passed, me, weights, method, tie_seed=int(session_code(), 16))
 top = ranked.head(TOP_N)
+n_best = tied_at_top(ranked)
 
 kpis = st.columns(4)
 kpis[0].metric("People compared", len(pool), border=True)
 kpis[1].metric("Pass your deal-breakers", len(passed), border=True)
 kpis[2].metric("Best match", f"{top['Match_Score'].iloc[0]:.0f}%", border=True)
 kpis[3].metric(f"Top {len(top)} average", f"{top['Match_Score'].mean():.0f}%", border=True)
+
+if n_best > 1:
+    st.info(
+        f"{n_best} people share your best score of {top['Match_Score'].iloc[0]:.0f}%. Their answers fit yours "
+        "equally well, so the app cannot rank them: they are shown in random order. See them all in **Everyone**.",
+        icon=":material/info:",
+    )
 
 tab_top, tab_all, tab_ratings, tab_eval = st.tabs([
     ":material/favorite: Top matches", ":material/table: Everyone", ":material/insights: Ratings",
@@ -348,7 +391,7 @@ with tab_top:
     cards = st.columns(2)
     for position, (_, row) in enumerate(top.iterrows(), start=1):
         with cards[(position - 1) % 2]:
-            show_match(position, row, me, weights, method)
+            show_match(position, row, me, weights, method, is_best=position <= n_best)
 
 with tab_all:
     table = ranked[["user_name", SOURCE_COL, "Match_Score", *QUESTIONS]].copy()

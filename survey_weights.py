@@ -2,10 +2,10 @@
 """
 survey_weights.py - what the class survey says about each habit.
 
-The app's default weights are learned from rated pairs (train_weights.py). This
-script is the check against our own students: it is how the survey supports or
-contradicts those weights, and it is where the sleep-schedule weight is judged
-(the pairs have no sleep data).
+The app's default weights are chosen by training and validation on rated pairs
+(train_weights.py, pipeline.py). This script is the check against our own
+students: it is how the survey supports or contradicts those weights, and it is
+where the sleep-schedule weight is judged (the pairs have no sleep data).
 
 The survey asks two questions about a current or recent roommate:
   * "How compatible were you overall?" (1-10)

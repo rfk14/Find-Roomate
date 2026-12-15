@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from matching import apply_hard_rules, habit_similarity, rank_matches, score_parts
+from matching import apply_hard_rules, habit_similarity, rank, rank_matches, score_parts, tied_at_top
 from schema import ensure_schema
 
 
@@ -105,3 +105,35 @@ def test_load_profiles_has_samples_and_real_students():
     everyone = schema.load_profiles()
     counts = everyone[schema.SOURCE_COL].value_counts()
     assert counts[schema.BENCH] == 750 and counts[schema.REAL] == len(pd.read_csv(schema.REAL_PROFILES_PATH))
+
+
+# ---- ties: equal scores in a random but repeatable order --------------------
+def _tied_pool():
+    same = {"work_shift": "Morning", "sleep_schedule": "Early Bird", "cleanliness": "Organised",
+            "noise_preference": "Quiet", "smoking": "No", "pets": "Pet-Friendly"}
+    rows = [{"user_name": f"Same-{i}"} | same for i in range(8)]
+    rows.append({"user_name": "Worse"} | same | {"smoking": "Yes"})
+    return pd.DataFrame(rows), same
+
+
+def test_ties_keep_file_order_without_a_seed():
+    pool, me = _tied_pool()
+    order = rank(pool, me)["user_name"].tolist()
+    assert order[:8] == [f"Same-{i}" for i in range(8)]
+
+
+def test_tie_seed_shuffles_only_the_ties_and_is_repeatable():
+    pool, me = _tied_pool()
+    a = rank(pool, me, tie_seed=123)["user_name"].tolist()
+    assert a == rank(pool, me, tie_seed=123)["user_name"].tolist()  # same visit, same order
+    assert a[-1] == "Worse"                                      # a lower score is never moved up
+    assert sorted(a[:8]) == sorted(f"Same-{i}" for i in range(8))
+    orders = {tuple(rank(pool, me, tie_seed=s)["user_name"][:8]) for s in range(10)}
+    assert len(orders) > 1                                       # different visits, different order
+
+
+def test_tied_at_top_counts_people_sharing_the_best_score():
+    pool, me = _tied_pool()
+    assert tied_at_top(rank(pool, me)) == 8
+    assert tied_at_top(rank(pool.iloc[[0, 8]], me)) == 1
+    assert tied_at_top(pool.iloc[0:0].assign(Match_Score=[])) == 0

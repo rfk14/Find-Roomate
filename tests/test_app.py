@@ -126,3 +126,28 @@ def test_only_yourself_saved_gives_a_clear_message(app):
     app.button[0].click().run()
     assert not app.exception
     assert "no other real students" in app.warning[0].value
+
+
+def test_tied_best_matches_are_all_marked_and_explained(tmp_path, monkeypatch):
+    real = tmp_path / "real_students.csv"
+    pd.DataFrame([made_up_student(f"Student-{i}", "Male") for i in range(3)]
+                 + [made_up_student("Student-x", "Male", smoking="Yes")]).to_csv(real, index=False)
+    monkeypatch.setattr(ratings, "RATINGS_PATH", tmp_path / "match_ratings.csv")
+    monkeypatch.setattr(schema, "REAL_PROFILES_PATH", str(real))
+    st.cache_data.clear()
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    app.button[0].click().run()  # default answers = the three identical students
+    assert not app.exception
+    assert any("3 people share your best score of 100%" in i.value for i in app.info)
+    badges = [m.value for m in app.markdown if "Best match" in m.value]
+    assert len(badges) == 3
+
+
+def test_evaluation_tab_shows_training_and_can_apply_learned_weights(app):
+    app.button[0].click().run()
+    assert any("Training, validation and test" in m.value for m in app.markdown)
+    next(b for b in app.button if b.label == "Try the learned weights").click().run()
+    assert not app.exception
+    sliders = {s.key: s.value for s in app.slider}
+    assert (sliders["weight_smoking"], sliders["weight_noise_preference"]) == (5, 5)
+    assert (sliders["weight_cleanliness"], sliders["weight_pets"]) == (4, 4)

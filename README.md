@@ -23,6 +23,7 @@ To open the notebook, use VS Code, or `pip install jupyterlab` and then `jupyter
 - **Habit scoring:** Sleep schedule, cleanliness, noise, smoking and pets each become a number from 0 to 1, and the closer two people are, the higher the score. You choose how much each habit matters. A habit one person didn't answer is left out of their score instead of guessed.
 - **Pets:** the survey asks "Are you okay living with pets?" (yes or no). Same answer gets full pet points, different answer gets zero. In the sample profiles, pet owners count as pet-friendly, and "No Pets" is left out because it doesn't answer that question.
 - **Default weights:** every habit starts at 2 (slider 4 of 5). This was chosen by training and validation on 1,066 rated roommate pairs: weights learned from the data were no better than equal ones (see "Training, validation and test" below). You can move the sliders.
+- **Ties:** with six short questions, several people can get exactly the same score. They are shown in random order (the same order for your whole visit), all of them get the "Best match" badge, and the app tells you how many share the top score. Before, ties came out in file order, which always favoured the first people who answered the survey.
 - **Why this score:** each habit is worth part of 100 points (its share of the total weight). Under every match, "Why 82%?" shows how many of those points each habit earned; together they add up to the percent.
 - **Rate your match:** under every match you can give 1 to 5 stars for "Would you live with them?". Ratings go to `match_ratings.csv` (git-ignored): the stars, the match's profile name and how similar the two were on each habit. The person rating is only a random visit code, never a name. After 10 ratings, the Ratings tab suggests weights: a habit counts more when matching on it goes with more stars, and one click moves the sliders there.
 - **Two matching methods:** the weighted habit score above, or **cosine similarity** (k-nearest neighbours): each answer becomes a small arrow on its scale (No = 0°, Occasionally = 45°, Yes = 90°), so close answers get partial credit, and the top 5 are the closest vectors. Pick one under "Matching method".
@@ -31,7 +32,7 @@ To open the notebook, use VS Code, or `pip install jupyterlab` and then `jupyter
 
 ### The screen
 
-The left panel holds the survey questions, deal-breakers and weights. The dashboard shows summary numbers, your top 5 matches as cards, a ranked table of everyone, and the ratings so far. The theme in `.streamlit/config.toml` follows the device's light or dark mode; people can switch in the menu (top right, Settings).
+The left panel holds the survey questions, deal-breakers and weights. The dashboard shows summary numbers, your top 5 matches as cards, a ranked table of everyone, the ratings so far, and the Evaluation tab: the test scores of each method plus the training, validation and test results behind the default weights, with a button to try the learned weights. The theme in `.streamlit/config.toml` follows the device's light or dark mode; people can switch in the menu (top right, Settings).
 
 The percentage in the app is this raw habit similarity. No calibration is applied in the app.
 
@@ -77,6 +78,8 @@ Validation, mean of the 5 folds (weighted method):
 Equal and learned weights are a tie (the folds vary by about ±0.004 in NDCG@5 and ±0.03 in Precision@5), so the rule picks **equal weights**, the simplest. The learning step was still useful: it showed that the four habits matter about the same, and it ruled out the survey rule, which is clearly worse. Every fold learned the same weights, so the training is stable.
 
 Test on the 267 held-out pairs (equal weights): weighted score Precision@5 0.804, NDCG@5 0.955, r 0.814; cosine Precision@5 0.816, NDCG@5 0.957, r 0.838. Close to validation, so the model did not overfit.
+
+What this does and does not show: the rated pairs come from another student dataset, not this class, and how their compatibility scores were produced is not recorded here. So these numbers show that the method works on rated data; they are not proof that it works for our students. The star ratings collected in the app are the check on our own students.
 
 ## What the survey says
 
