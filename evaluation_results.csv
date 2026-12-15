@@ -1,5 +1,5 @@
 Method,Precision@5,NDCG@5
-Weighted habit score,0.7898,0.9522
-"Cosine similarity (k-NN), scale encoding",0.8048,0.9546
-"Cosine similarity, one-hot (first version)",0.744,0.9395
+Weighted habit score,0.7682,0.9474
+"Cosine similarity (k-NN), scale encoding",0.8006,0.9537
+"Cosine similarity, one-hot (first version)",0.6776,0.919
 Random order (baseline),0.3478,0.7691

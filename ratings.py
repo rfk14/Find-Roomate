@@ -23,7 +23,7 @@ COLUMNS = ["rated_at", "session", "match_name", "match_score", "stars"] + [
     f"sim_{h}" for h in RATED_HABITS
 ]
 MIN_RATINGS = 10  # fewer than this is too little to learn from
-TOP_WEIGHT = max(DEFAULT_WEIGHTS.values())  # the strongest habit gets the same weight smoking has now
+TOP_WEIGHT = max(DEFAULT_WEIGHTS.values())  # the strongest habit gets the top default weight (cleanliness, 2.5)
 
 
 def save_rating(match_row, stars, session, path=None):

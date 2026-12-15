@@ -65,7 +65,7 @@ def test_use_these_weights_moves_the_sliders(app):
     next(b for b in app.button if b.label == "Use these weights").click().run()
     assert not app.exception
     sliders = {s.key: s.value for s in app.slider}
-    assert sliders["weight_smoking"] == 3 and sliders["weight_cleanliness"] == 0
+    assert sliders["weight_smoking"] == 5 and sliders["weight_cleanliness"] == 0  # top weight 2.5 = slider 5
 
 
 def test_real_students_are_matched_and_gender_works(tmp_path, monkeypatch):

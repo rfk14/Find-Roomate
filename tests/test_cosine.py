@@ -53,7 +53,7 @@ def test_both_methods_rank_a_close_answer_above_an_opposite_one():
     assert weighted["Sometimes"] > weighted["Smoker"]
     assert cosine["user_name"].tolist() == ["Sometimes", "Smoker"]
     assert cosine.set_index("user_name").loc["Sometimes", "Match_Score"] == pytest.approx(
-        100 * (1.5 * np.cos(np.pi / 4) + 1.0) / 2.5)
+        100 * (1.0 * np.cos(np.pi / 4) + 2.5) / 3.5)  # default weights: smoking 1, cleanliness 2.5
 
 
 def test_cosine_score_parts_add_up():

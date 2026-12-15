@@ -10,7 +10,7 @@ The app is a **content-based recommender**: it recommends people (items) to a st
 4. **Ranking:** candidates are sorted by score, and the top $k = 5$ are shown with the points each habit contributed.
 5. **Feedback:** the student can rate each match from 1 to 5 stars. The ratings are stored in `match_ratings.csv`; after 10 ratings the app suggests weights from them (each habit's weight follows the correlation between its similarity and the stars), and the student decides whether to use them.
 
-Scored habits: sleep schedule, cleanliness, noise, smoking and pets. Default weights $w$: smoking 1.5, the others 1.0 (smoking had the strongest link to compatibility in `training_data.csv`, $r = 0.56$ against 0.39–0.49 for the others; see `data_demo.ipynb`). A habit that either person left blank is left out instead of guessed.
+Scored habits: sleep schedule, cleanliness, noise, smoking and pets. Default weights $w$ come from the student survey: cleanliness 2.5, sleep schedule 2, noise, smoking and pets 1. For each habit, $w = 1 + $ how much higher past-roommate scores (1–10) were when the roommate had that habit, rounded to the nearest 0.5, with a drop counted as 0 (see the README and `survey_weights.py`). A habit that either person left blank is left out instead of guessed.
 
 ## 2. Method A: weighted habit score
 
@@ -58,14 +58,14 @@ with gain $g_i$ = compatibility score / 100 of the pair at rank $i$, and IDCG@$k
 
 | Method | Precision@5 | NDCG@5 |
 |---|---|---|
-| Weighted habit score | 0.790 | 0.952 |
-| Cosine similarity, scale encoding | 0.805 | 0.955 |
-| Cosine similarity, one-hot (first version) | 0.744 | 0.939 |
+| Weighted habit score | 0.768 | 0.947 |
+| Cosine similarity, scale encoding | 0.801 | 0.954 |
+| Cosine similarity, one-hot (first version) | 0.678 | 0.919 |
 | Random order (baseline) | 0.348 | 0.769 |
 
-All methods rank far better than chance. One-hot cosine was clearly behind, because it gives no credit for close answers on ordered scales. With the scale encoding, cosine is now level with the weighted score, slightly ahead on both metrics, and its correlation with the true compatibility score is also slightly higher (0.83 vs 0.81 for weighted, 0.66 for one-hot).
+All methods rank far better than chance. One-hot cosine is clearly behind, because it gives no credit for close answers on ordered scales. With the scale encoding, cosine is ahead of the weighted score on both metrics, and its correlation with the true compatibility score is higher too (0.78 vs 0.75 for weighted, 0.58 for one-hot).
 
-The lead is not significant. A paired bootstrap (200 resamples of the 267 pairs, 200 lists each) puts the difference, scaled cosine minus weighted, between −0.001 and +0.007 for NDCG@5 and between −0.008 and +0.039 for Precision@5 (95% intervals); both include 0. The fair reading is a tie: giving partial credit for close answers is what matters, and both methods do it. The app keeps the weighted score as the default because its points are easier to explain (1 minus the distance) and offers the cosine as a switch.
+The lead is small but holds up. A paired bootstrap (200 resamples of the 267 pairs, 200 lists each) puts the difference, scaled cosine minus weighted, between +0.002 and +0.014 for NDCG@5 and between +0.005 and +0.072 for Precision@5 (95% intervals); neither includes 0. With the earlier weights (smoking 1.5, the rest 1) the two methods were tied. The weights now follow the class survey (cleanliness 2.5), while this pair data comes from another population where smoking mattered most, so it favours a method that leans less on the weights. The app keeps the weighted score as the default because its points are easier to explain (1 minus the distance) and offers the cosine as a switch.
 
 **Star ratings.** Once the app has collected ratings, `evaluate.py` also ranks each visitor's rated matches with both methods (relevant = 4 or 5 stars, gain = stars / 5). It needs at least 6 rated matches per visitor.
 
@@ -74,7 +74,7 @@ The lead is not significant. A paired bootstrap (200 resamples of the 267 pairs,
 - **Different population.** The rated pairs come from another dataset (other universities, four habits, more answer levels). The class survey (75 students) has no pair ratings, so the results show how the methods behave, not how they do on this class.
 - **Simulated candidate lists.** Real users rank many candidates; the evaluation builds lists from independent pairs, which is an approximation.
 - **Threshold choice.** "Good match = 80+" is a choice. Other thresholds move Precision@5 but not NDCG@5, which uses the scores directly.
-- **Hand-set weights.** The default weights come from one correlation in the pair data, not from training. After 10 star ratings the app suggests weights (one correlation per habit), but the student decides whether to use them. A properly trained model (e.g. regression on many ratings) is future work.
+- **Simple weights.** The default weights come from a simple rule on the class survey (1 + how much higher past-roommate scores were with each habit), not from training. Those scores describe past roommates, not matches made by the app. After 10 star ratings the app suggests weights (one correlation per habit), but the student decides whether to use them. A properly trained model (e.g. regression on many ratings) is future work.
 - **Small sample.** 267 test pairs and 75 survey students: differences of a few points may not hold on new data.
 - **Files on a hosted copy.** Saved answers and ratings are plain CSV files next to the app. A free host resets them on restart, so they are downloaded from the Ratings tab; there is no database or login.
 - **Self-reported answers.** People describe their own habits, which may not match how they live.

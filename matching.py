@@ -43,13 +43,15 @@ DEFAULT_DEAL_BREAKERS = ["work_shift"]
 
 # ---- Tier 2: scored habits ----
 SOFT_HABITS = ["sleep_schedule", "sleep_type", "cleanliness", "noise_preference", "smoking", "pets"]
+# From the student survey (run survey_weights.py): weight = 1 + how much higher
+# past-roommate scores were when the roommate had that habit, rounded to the nearest 0.5.
 DEFAULT_WEIGHTS = {
-    "sleep_schedule": 1.0,
-    "sleep_type": 0.5,       # benchmark-only answer
-    "cleanliness": 1.0,
-    "noise_preference": 1.0,
-    "smoking": 1.5,          # strongest habit in training_data.csv (r = 0.56 vs 0.39-0.49, see the notebook)
-    "pets": 1.0,
+    "cleanliness": 2.5,       # +1.45 points
+    "sleep_schedule": 2.0,    # +0.85 points
+    "noise_preference": 1.0,  # -0.11, no gain
+    "smoking": 1.0,           # -1.81, no gain (see README)
+    "pets": 1.0,              # not asked in the survey
+    "sleep_type": 0.5,        # benchmark-only answer
 }
 HABIT_LABELS = {
     "work_shift": "Work shift",
@@ -164,8 +166,8 @@ def score_parts(row, weights=None, method="weighted"):
     Only habits both people answered count. Each one can give up to its share of
     the total weight, so the possible points add up to 100 and the earned points
     add up to the row's Match_Score.
-    Example: smoking has weight 1.5 out of a total of 6, so it is worth 25 points;
-    "No" vs "Occasionally" (similarity 0.5) earns 12.5 of them.
+    Example: with the five survey habits, cleanliness has weight 2.5 out of 7.5,
+    so it is worth 33.3 points; "Organised" vs "Both" (similarity 0.5) earns 16.7.
     With method="cosine" a habit earns cos(90° x distance) of its points:
     all for the same answer, 71% for one step apart on a 3-point scale.
     """

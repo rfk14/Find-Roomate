@@ -42,11 +42,11 @@ def test_pair_scores_match_the_app_formulas():
         "compatibility_score": 70,
     }])
     s = ev.score_pairs(pair).iloc[0]
-    # weights: clean 1, noise 1, smoking 1.5, pets 1 -> total 4.5
-    assert s["weighted"] == pytest.approx((1 * (2 / 3) + 1 * 1 + 1.5 * 1 + 1 * 0) / 4.5)
-    assert s["cosine_onehot"] == pytest.approx((1 + 1.5) / 4.5)   # only noise and smoking identical
+    # weights: clean 2.5, noise 1, smoking 1, pets 1 -> total 5.5
+    assert s["weighted"] == pytest.approx((2.5 * (2 / 3) + 1 * 1 + 1 * 1 + 1 * 0) / 5.5)
+    assert s["cosine_onehot"] == pytest.approx((1 + 1) / 5.5)   # only noise and smoking identical
     # scale encoding: cleanliness one step of 3 apart (cos 30°), pets opposite (cos 90° = 0)
-    assert s["cosine"] == pytest.approx((np.cos(np.pi / 6) + 1 + 1.5 + 0) / 4.5)
+    assert s["cosine"] == pytest.approx((2.5 * np.cos(np.pi / 6) + 1 + 1 + 0) / 5.5)
 
 
 def test_ratings_evaluation_needs_enough_ratings_per_visitor():
