@@ -49,6 +49,7 @@ That linear fit was learned on those pairs only, so it is not used to rescale th
 Real students go to `real_students.csv`, which is git-ignored, so classmates' answers never reach GitHub; `profiles1.csv` keeps only the 750 sample profiles. People who press "Save my answers" in the app are added to the same file. Once real students exist, the app starts with **Only real students** switched on.
 
 If someone answered more than once, their newest answers are kept. When the repeats differ, the import prints a note with both row numbers, so you can check whether it is one person changing their answers or two people with the same name.
+For two people with the same name, add `--separate <name>` (for example `--separate asad`): each different set of answers under that name then counts as its own person.
 
 The import reads shift, sleep schedule, cleanliness, noise, smoking, pets, gender, the 1-10 past-roommate score and the past-roommate habits. Rows missing a required answer are listed and skipped; the past-roommate questions may be blank.
 

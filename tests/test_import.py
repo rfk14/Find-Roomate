@@ -101,3 +101,18 @@ def test_identical_repeat_is_not_flagged():
     rows, _, warnings = m.convert(pd.DataFrame([row, row]), SALT)
     assert warnings == []
     assert m.merge(m.load_profiles("missing-file.csv"), rows)[2] == 1  # counted as a repeat
+
+
+def test_separate_keeps_two_people_with_the_same_name():
+    base = {"What is your sleep schedule?": "Early Bird", "How would you describe your cleanliness level?": "Both",
+            "What is your preferred noise level at home?": "Quiet", "Do you smoke?": "No",
+            "Are you okay living with pets?": "Pet-Friendly"}
+    survey = pd.DataFrame([
+        base | {"Name": "asad", "What is your typical work or study shift?": "Night"},
+        base | {"Name": "Asad", "What is your typical work or study shift?": "Morning"},
+        base | {"Name": "Asad", "What is your typical work or study shift?": "Morning"},  # same person twice
+    ])
+    rows, _, warnings = m.convert(survey, SALT, separate=["Asad"])
+    assert warnings == []
+    merged, fresh, dupes, _ = m.merge(m.load_profiles("missing-file.csv"), rows)
+    assert len(fresh) == 2 and dupes == 1

@@ -15,6 +15,7 @@ What it does
   4. Tags rows Source = "Real Student" and appends only people not already in the file,
      so re-running on a bigger export is safe. If someone answered more than once,
      their newest answers are kept, and a note lists names whose answers differ.
+     If two different people share a name, pass --separate NAME to keep them apart.
   5. Writes to real_students.csv, which is git-ignored. profiles1.csv keeps only
      the 750 sample profiles.
 
@@ -207,8 +208,13 @@ def oldest_first(survey):
     return survey.loc[dates.sort_values(kind="stable", na_position="first").index]
 
 
-def convert(survey, salt):
-    """Return (clean_rows_df, rejected, warnings) from a raw survey DataFrame (read with dtype=str)."""
+def convert(survey, salt, separate=()):
+    """Return (clean_rows_df, rejected, warnings) from a raw survey DataFrame (read with dtype=str).
+
+    `separate` lists names shared by different people (e.g. two students called Asad).
+    For those names, each different set of answers counts as its own person.
+    """
+    separate = {_clean(n) for n in separate}
     cols, id_col = find_columns(list(survey.columns))
     missing = [f for f in REQUIRED if f not in cols]
     if missing:
@@ -240,6 +246,8 @@ def convert(survey, salt):
         sub_id = _clean(rec[id_col]) if id_col else ""
         if sub_id:
             person_key = "id:" + sub_id
+        elif raw_name in separate:
+            person_key = "name:" + raw_name + "|" + "|".join(habits.values())
         elif raw_name:
             person_key = "name:" + raw_name
         else:
@@ -280,13 +288,15 @@ def main(argv=None):
     ap.add_argument("--input", default="jotform_responses.csv", help="survey CSV exported from Jotform")
     ap.add_argument("--profiles", default=REAL_PROFILES_PATH, help="where real students are kept (git-ignored)")
     ap.add_argument("--dry-run", action="store_true", help="report only, do not write")
+    ap.add_argument("--separate", nargs="*", default=[], metavar="NAME",
+                    help="names that belong to more than one person, e.g. --separate asad")
     args = ap.parse_args(argv)
 
     if not Path(args.input).exists():
         sys.exit(f"Survey file not found: {args.input}\nPass the export with --input <file.csv>.")
     survey = oldest_first(pd.read_csv(args.input, encoding="utf-8-sig", dtype=str))
     profiles = load_profiles(args.profiles)
-    new_rows, rejected, warnings = convert(survey, load_salt())
+    new_rows, rejected, warnings = convert(survey, load_salt(), args.separate)
     merged, fresh, in_file_dupes, already = merge(profiles, new_rows)
 
     if not args.dry_run:
