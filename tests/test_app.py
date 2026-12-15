@@ -93,4 +93,4 @@ def test_cosine_method_and_evaluation_tab(app):
     assert not app.exception
     assert any("Cosine similarity (k-NN)" in c.value for c in app.caption)
     tables = [d.value for d in app.dataframe if "NDCG@5" in d.value.columns]
-    assert len(tables) == 1 and len(tables[0]) == 3
+    assert len(tables) == 1 and len(tables[0]) == 4

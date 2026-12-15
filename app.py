@@ -144,7 +144,7 @@ def show_match(position, row, me, weights, method):
 
         with st.expander(f"Why {score:.0f}%?"):
             if method == "cosine":
-                st.caption("Cosine similarity: each habit is worth part of 100 points, earned only for the identical answer.")
+                st.caption("Cosine similarity: each habit is worth part of 100 points. Same answer = all, one step apart = 71%, opposite = none.")
             else:
                 st.caption("Each habit is worth part of 100 points. Same answer = all its points, close = some, different = none.")
             for label, earned, possible in score_parts(row, weights, method):
@@ -205,9 +205,9 @@ def show_evaluation_tab():
                                                      help="1.0 = the top 5 are in the best possible order."),
         },
     )
-    best = table.iloc[table["NDCG@5"].idxmax()]["Method"]
-    st.caption(f"Higher is better. Best here: {best}. Run `python evaluate.py` for the same numbers. "
-               "Method details are in METHODS.md.")
+    st.caption("Higher is better. With 267 test pairs, differences of about 0.01 are within noise, so the "
+               "weighted score and the scaled cosine are a tie here. Run `python evaluate.py` for the same numbers; "
+               "method details are in METHODS.md.")
     by_ratings = evaluate.evaluate_ratings(load_ratings())
     if by_ratings is not None:
         st.markdown("#### On your students' star ratings")
@@ -228,8 +228,8 @@ with st.sidebar:
         method = st.segmented_control(
             "Matching method", list(METHODS), default="weighted", required=True, key="method",
             format_func=METHODS.get, width="stretch",
-            help="Weighted: close answers get partial points. Cosine: compares one-hot answer vectors, "
-                 "so only identical answers count.",
+            help="Weighted: 1 minus the distance between answers. Cosine: each answer becomes an arrow on a scale "
+                 "and the score is the cosine of the angle between the two people's vectors (k nearest neighbours).",
         )
         deal_breakers = st.pills(
             "Deal-breakers",

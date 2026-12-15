@@ -20,19 +20,25 @@ $$\text{score}(a, b) = 100 \cdot \frac{\sum_{h \in H} w_h \,\bigl(1 - |a_h - b_h
 
 This is one minus a weighted Manhattan distance. Close answers earn partial points: No vs Occasionally gets half the smoking points.
 
-## 3. Method B: cosine similarity on one-hot vectors (k-NN)
+## 3. Method B: cosine similarity with scale encoding (k-NN)
 
-Each answer becomes a one-hot block, one slot per possible answer, e.g. smoking No / Occasionally / Yes = $[1,0,0]$, $[0,1,0]$, $[0,0,1]$. The blocks are multiplied by $\sqrt{w_h}$ and joined into one vector per person, $\mathbf{u}$ and $\mathbf{v}$. Then
+Each answer, already a number $x \in [0, 1]$ from the ordinal encoding, becomes a short arrow at angle $90° \cdot x$:
+
+$$\phi(x) = \bigl[\cos(\tfrac{\pi}{2} x),\ \sin(\tfrac{\pi}{2} x)\bigr]$$
+
+So smoking No = 0°, Occasionally = 45°, Yes = 90°: close answers point in close directions. For a yes/no question (pets, sleep schedule) the two arrows are $[1, 0]$ and $[0, 1]$, which is ordinary one-hot encoding. Each arrow is multiplied by $\sqrt{w_h}$ and the arrows are joined into one vector per person, $\mathbf{u}$ and $\mathbf{v}$. Then
 
 $$\cos(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u} \cdot \mathbf{v}}{\lVert \mathbf{u} \rVert \, \lVert \mathbf{v} \rVert}, \qquad \text{score} = 100 \cdot \cos(\mathbf{u}, \mathbf{v})$$
 
 The top 5 by cosine are the student's **k nearest neighbours** ($k = 5$).
 
-Because each block has exactly one 1, $\mathbf{u} \cdot \mathbf{v} = \sum_{h \in H} w_h [a_h = b_h]$ and $\lVert\mathbf{u}\rVert^2 = \lVert\mathbf{v}\rVert^2 = \sum_{h \in H} w_h$, so
+Each arrow has length $\sqrt{w_h}$, and the dot product of two arrows is $w_h \cos\bigl(\tfrac{\pi}{2}|a_h - b_h|\bigr)$, so
 
-$$\cos(\mathbf{u}, \mathbf{v}) = \frac{\sum_{h \in H} w_h \,[a_h = b_h]}{\sum_{h \in H} w_h}$$
+$$\cos(\mathbf{u}, \mathbf{v}) = \frac{\sum_{h \in H} w_h \cos\bigl(\tfrac{\pi}{2}\,|a_h - b_h|\bigr)}{\sum_{h \in H} w_h}$$
 
-the weighted share of identical answers. The difference from Method A: one-hot encoding throws away the order of the answers, so "Occasionally" is as far from "No" as "Yes" is.
+Per habit: the same answer earns 1, one step apart on a 3-point scale earns $\cos 45° = 0.71$, opposite ends earn 0. Method A gives 1, 0.5 and 0 for the same cases, so the cosine is more generous to near misses.
+
+**First version: plain one-hot.** Before this, each answer was a one-hot block (smoking No / Occasionally / Yes = $[1,0,0]$, $[0,1,0]$, $[0,0,1]$). Then the cosine is the weighted share of identical answers, $\sum_h w_h [a_h = b_h] / \sum_h w_h$, and "Occasionally" is as far from "No" as "Yes" is. That version scored lower (below), which is why the scale encoding replaced it. `cosine_similarity(..., scale=False)` still computes it.
 
 ## 4. Evaluation
 
@@ -52,11 +58,14 @@ with gain $g_i$ = compatibility score / 100 of the pair at rank $i$, and IDCG@$k
 
 | Method | Precision@5 | NDCG@5 |
 |---|---|---|
-| Weighted habit score | 0.791 | 0.952 |
-| Cosine similarity (k-NN) | 0.741 | 0.938 |
-| Random order (baseline) | 0.334 | 0.767 |
+| Weighted habit score | 0.790 | 0.952 |
+| Cosine similarity, scale encoding | 0.805 | 0.955 |
+| Cosine similarity, one-hot (first version) | 0.744 | 0.939 |
+| Random order (baseline) | 0.348 | 0.769 |
 
-Both methods rank far better than chance. The weighted score is ahead on both metrics; its correlation with the true score is also higher (0.81 vs 0.66). The likely reason is the one above: these answers are ordered scales, and cosine on one-hot vectors cannot give partial credit for close answers. The app therefore keeps the weighted score as the default and offers cosine as a switch.
+All methods rank far better than chance. One-hot cosine was clearly behind, because it gives no credit for close answers on ordered scales. With the scale encoding, cosine is now level with the weighted score, slightly ahead on both metrics, and its correlation with the true compatibility score is also slightly higher (0.83 vs 0.81 for weighted, 0.66 for one-hot).
+
+The lead is not significant. A paired bootstrap (200 resamples of the 267 pairs, 200 lists each) puts the difference, scaled cosine minus weighted, between −0.001 and +0.007 for NDCG@5 and between −0.008 and +0.039 for Precision@5 (95% intervals); both include 0. The fair reading is a tie: giving partial credit for close answers is what matters, and both methods do it. The app keeps the weighted score as the default because its points are easier to explain (1 minus the distance) and offers the cosine as a switch.
 
 **Star ratings.** Once the app has collected ratings, `evaluate.py` also ranks each visitor's rated matches with both methods (relevant = 4 or 5 stars, gain = stars / 5). It needs at least 6 rated matches per visitor.
 

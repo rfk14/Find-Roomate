@@ -15,13 +15,17 @@ matching.py - the whole matching idea in one small, explainable file.
    show where the percent comes from.
 
 Second method, a content-based recommender (cosine similarity, k-NN):
-6. One-hot encoding: each answer becomes a block of 0s with a single 1
-   (e.g. smoking No / Occasionally / Yes -> [1,0,0], [0,1,0], [0,0,1]).
-   Each block is multiplied by sqrt(weight) so the weights still count.
-7. Cosine similarity of the two vectors: (u . v) / (|u| |v|), 0-1.
-   With one-hot blocks this equals the weighted share of identical answers,
-   so "Occasionally" vs "No" counts as different, not half the same.
+6. Scale (angle) encoding: each answer, already a number x from 0 to 1, becomes
+   a short arrow [cos(90° x), sin(90° x)]. No = 0° , Occasionally = 45°,
+   Yes = 90°: close answers point in close directions. A yes/no question
+   (pets) gives [1,0] or [0,1], which is ordinary one-hot encoding.
+   Each arrow is multiplied by sqrt(weight) so the weights still count.
+7. Cosine similarity of the two people's joined vectors: (u . v) / (|u| |v|).
+   Per habit this gives cos(90° x |a - b|): 1 for the same answer, 0.71 for
+   one step apart on a 3-point scale, 0 for opposite ends.
 8. The k nearest neighbours (highest cosine) are your top k matches.
+   (scale=False gives plain one-hot vectors, the first version: only
+   identical answers count. evaluate.py keeps it for comparison.)
 
 The score shown in the app is this raw similarity. No calibration is applied.
 """
@@ -154,8 +158,8 @@ def score_parts(row, weights=None, method="weighted"):
     add up to the row's Match_Score.
     Example: smoking has weight 1.5 out of a total of 6, so it is worth 25 points;
     "No" vs "Occasionally" (similarity 0.5) earns 12.5 of them.
-    With method="cosine" a habit earns all its points only for the identical
-    answer, because that is what the cosine of one-hot vectors measures.
+    With method="cosine" a habit earns cos(90° x distance) of its points:
+    all for the same answer, 71% for one step apart on a 3-point scale.
     """
     weights = resolve_weights(weights)
     sims = {}
@@ -169,12 +173,21 @@ def score_parts(row, weights=None, method="weighted"):
     parts = []
     for habit, sim in sims.items():
         possible = 100.0 * weights[habit] / total
-        earned = possible * (1.0 if sim == 1.0 else 0.0) if method == "cosine" else possible * sim
+        if method == "cosine":
+            earned = possible * float(np.cos(np.pi / 2 * (1.0 - sim)))  # distance |a - b| = 1 - sim
+        else:
+            earned = possible * sim
         parts.append((HABIT_LABELS[habit], earned, possible))
     return parts
 
 
 # ------------------------------------------------- method 2: cosine similarity
+def scale_vector(codes, weights):
+    """One arrow [cos(90° x), sin(90° x)] per habit, scaled by sqrt(weight), joined into one vector."""
+    blocks = [np.array([np.cos(np.pi / 2 * x), np.sin(np.pi / 2 * x)]) * np.sqrt(weights[h]) for h, x in codes.items()]
+    return np.concatenate(blocks)
+
+
 def one_hot(codes, categories, weights):
     """Concatenate one one-hot block per habit, scaled by sqrt(weight).
 
@@ -189,20 +202,26 @@ def one_hot(codes, categories, weights):
     return np.concatenate(blocks)
 
 
-def cosine_similarity(codes_a, codes_b, weights):
-    """Cosine similarity (0-1) of two people's one-hot answer vectors, or None.
+def cosine_similarity(codes_a, codes_b, weights, scale=True):
+    """Cosine similarity (0-1) of two people's answer vectors, or None.
 
+    scale=True: scale (angle) encoding, close answers get partial credit.
+    scale=False: plain one-hot encoding, only identical answers count.
     Only habits both people answered (and with weight > 0) go into the vectors,
     the same "leave it out, don't guess" rule as the weighted score.
     """
     shared = [h for h in codes_a if codes_a[h] is not None and codes_b.get(h) is not None and weights.get(h, 0) > 0]
     if not shared:
         return None
-    # Only the answers that occur here get a slot: any other answer would be 0 in
-    # both vectors and change nothing.
-    categories = {h: sorted({codes_a[h], codes_b[h]}) for h in shared}
-    u = one_hot(codes_a, categories, weights)
-    v = one_hot(codes_b, categories, weights)
+    a = {h: codes_a[h] for h in shared}
+    b = {h: codes_b[h] for h in shared}
+    if scale:
+        u, v = scale_vector(a, weights), scale_vector(b, weights)
+    else:
+        # Only the answers that occur here get a slot: any other answer would be 0 in
+        # both vectors and change nothing.
+        categories = {h: sorted({a[h], b[h]}) for h in shared}
+        u, v = one_hot(a, categories, weights), one_hot(b, categories, weights)
     return float(u @ v / (np.linalg.norm(u) * np.linalg.norm(v)))
 
 

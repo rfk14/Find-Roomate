@@ -46,7 +46,12 @@ PAIR_ENCODINGS = {
     "pets": ("petFriendly", {"Yes": 1.0, "No": 0.0}),
 }
 WEIGHTS = {h: DEFAULT_WEIGHTS[h] for h in PAIR_ENCODINGS}  # the app's default weights
-METHOD_NAMES = {"weighted": "Weighted habit score", "cosine": "Cosine similarity (k-NN)", "random": "Random order (baseline)"}
+METHOD_NAMES = {
+    "weighted": "Weighted habit score",
+    "cosine": "Cosine similarity (k-NN), scale encoding",
+    "cosine_onehot": "Cosine similarity, one-hot (first version)",
+    "random": "Random order (baseline)",
+}
 
 
 # ------------------------------------------------------------------ the two scores
@@ -68,6 +73,7 @@ def score_pairs(pairs, weights=WEIGHTS):
     codes = [(pair_codes(r, "student1"), pair_codes(r, "student2")) for _, r in out.iterrows()]
     out["weighted"] = [weighted_score(a, b, weights) for a, b in codes]
     out["cosine"] = [cosine_similarity(a, b, weights) or 0.0 for a, b in codes]
+    out["cosine_onehot"] = [cosine_similarity(a, b, weights, scale=False) or 0.0 for a, b in codes]
     return out
 
 
@@ -117,9 +123,9 @@ def evaluate_pairs(pairs=None, n_lists=N_LISTS, list_size=LIST_SIZE, k=K, seed=S
 def evaluate_ratings(ratings, weights=None, min_per_visitor=K + 1, k=K, seed=SEED):
     """Rank each visitor's rated matches with both methods. None if there is too little data.
 
-    Both scores are rebuilt from the saved per-habit similarities (sim_<habit>):
-    weighted = weighted average of the similarities, cosine = weighted share of
-    identical answers (similarity 1).
+    The scores are rebuilt from the saved per-habit similarities s (sim_<habit>,
+    where s = 1 - |a - b|): weighted = weighted average of s; cosine (scale) =
+    weighted average of cos(90° x (1 - s)); cosine one-hot = weighted share of s = 1.
     """
     sims = [c for c in ratings.columns if c.startswith("sim_")]
     weights = weights or {c: DEFAULT_WEIGHTS[c[4:]] for c in sims}
@@ -135,7 +141,8 @@ def evaluate_ratings(ratings, weights=None, min_per_visitor=K + 1, k=K, seed=SEE
         used = (known * w).sum(axis=1).replace(0, np.nan)
         method_scores = {
             "weighted": ((s.fillna(0) * w).sum(axis=1) / used).fillna(0).to_numpy(),
-            "cosine": (((s == 1.0) * w).sum(axis=1) / used).fillna(0).to_numpy(),
+            "cosine": ((np.cos(np.pi / 2 * (1 - s)).fillna(0) * w).sum(axis=1) / used).fillna(0).to_numpy(),
+            "cosine_onehot": (((s == 1.0) * w).sum(axis=1) / used).fillna(0).to_numpy(),
             "random": np.zeros(len(g)),
         }
         stars = g["stars"].to_numpy(dtype=float)

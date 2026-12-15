@@ -30,7 +30,7 @@ def test_ties_are_broken_at_random_not_by_position():
 def test_both_methods_beat_random_order_on_the_held_out_pairs():
     table = ev.evaluate_pairs(n_lists=200).set_index("Method")
     random = table.loc[ev.METHOD_NAMES["random"]]
-    for method in ("weighted", "cosine"):
+    for method in ("weighted", "cosine", "cosine_onehot"):
         row = table.loc[ev.METHOD_NAMES[method]]
         assert row["Precision@5"] > random["Precision@5"] and row["NDCG@5"] > random["NDCG@5"]
 
@@ -44,7 +44,9 @@ def test_pair_scores_match_the_app_formulas():
     s = ev.score_pairs(pair).iloc[0]
     # weights: clean 1, noise 1, smoking 1.5, pets 1 -> total 4.5
     assert s["weighted"] == pytest.approx((1 * (2 / 3) + 1 * 1 + 1.5 * 1 + 1 * 0) / 4.5)
-    assert s["cosine"] == pytest.approx((1 + 1.5) / 4.5)   # only noise and smoking identical
+    assert s["cosine_onehot"] == pytest.approx((1 + 1.5) / 4.5)   # only noise and smoking identical
+    # scale encoding: cleanliness one step of 3 apart (cos 30°), pets opposite (cos 90° = 0)
+    assert s["cosine"] == pytest.approx((np.cos(np.pi / 6) + 1 + 1.5 + 0) / 4.5)
 
 
 def test_ratings_evaluation_needs_enough_ratings_per_visitor():
