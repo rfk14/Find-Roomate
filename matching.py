@@ -1,9 +1,10 @@
 """
 matching.py - the whole matching idea in one small, explainable file.
 
-1. Deal-breakers (hard rules): work shift must match by default; you can also
-   require the same gender, cleanliness, noise, smoking or pet answer.
-   Anyone who breaks one is hidden, not just scored low.
+1. Deal-breakers (hard rules): you pick which answers must be the same
+   (work shift is picked by default; gender, cleanliness, noise, smoking and
+   pets can be added, and work shift can be removed). Anyone with a different
+   answer on a deal-breaker is hidden, not just scored low.
 2. Ordinal encoding: each scored habit answer becomes a number from 0.0 to 1.0.
    Pets is yes/no, so it is 1 or 0.
 3. Manhattan similarity per habit: 1 - |you - them|  (1.0 = identical).
@@ -36,9 +37,9 @@ from schema import ENCODINGS
 
 METHODS = {"weighted": "Weighted habit score", "cosine": "Cosine similarity (k-NN)"}
 
-# ---- Tier 1: hard rules ----
-HARD_RULES = ["work_shift"]
-OPTIONAL_HARD_RULES = ["gender", "pets"]  # pets = keep only people with the same pet answer
+# ---- Tier 1: deal-breakers (hard rules) ----
+DEAL_BREAKER_OPTIONS = ["work_shift", "gender", "cleanliness", "noise_preference", "smoking", "pets"]
+DEFAULT_DEAL_BREAKERS = ["work_shift"]
 
 # ---- Tier 2: scored habits ----
 SOFT_HABITS = ["sleep_schedule", "sleep_type", "cleanliness", "noise_preference", "smoking", "pets"]
@@ -47,7 +48,7 @@ DEFAULT_WEIGHTS = {
     "sleep_type": 0.5,       # benchmark-only answer
     "cleanliness": 1.0,
     "noise_preference": 1.0,
-    "smoking": 1.5,          # strongest habit in training_data.csv (r = 0.55 vs 0.38-0.51)
+    "smoking": 1.5,          # strongest habit in training_data.csv (r = 0.56 vs 0.39-0.49, see the notebook)
     "pets": 1.0,
 }
 HABIT_LABELS = {
@@ -94,7 +95,10 @@ def same_answer(habit, a, b):
 
 
 def apply_hard_rules(pool, user, rules):
-    """Keep candidates that pass every rule in `rules` (names from HARD_RULES / OPTIONAL_HARD_RULES)."""
+    """Keep candidates with the same answer as `user` on every deal-breaker in `rules`.
+
+    A candidate who left a deal-breaker blank does not pass it (we cannot tell).
+    """
     keep = pd.Series(True, index=pool.index)
     for rule in rules:
         keep &= pool[rule].map(lambda v, r=rule: same_answer(r, user.get(r), v))
@@ -138,9 +142,13 @@ def rank_matches(pool, user, weights=None):
 
 
 def breakdown(row, user):
-    """Habit-by-habit lines: (label, your value, their value, similarity 0-1 or None)."""
+    """Habit-by-habit lines: (label, your value, their value, similarity 0-1 or None).
+
+    Work shift is not scored, but it is shown as Same / Different because it is
+    the usual deal-breaker.
+    """
     lines = []
-    for habit in HARD_RULES:
+    for habit in ["work_shift"]:
         same = same_answer(habit, user.get(habit), row.get(habit))
         lines.append((HABIT_LABELS[habit], user.get(habit), row.get(habit), 1.0 if same else 0.0))
     for habit in SOFT_HABITS:

@@ -2,15 +2,15 @@
 
 ### 1. Problem Statement
 
-Students who share a room are often paired by chance or by first-come, first-served housing rules. Mismatched lifestyles, such as different sleep schedules, cleanliness standards, noise tolerance or snoring, are a common source of conflict, poor sleep and stress. Housing offices rarely have the time to compare lifestyle details by hand.
+Students who share a room are often paired by chance or by first-come, first-served housing rules. Mismatched lifestyles, such as different sleep schedules, cleanliness standards, noise levels or smoking, are a common source of conflict, poor sleep and stress. Housing offices rarely have the time to compare lifestyle details by hand.
 
-**Roommate Finder** is an intelligent agent that takes a student's lifestyle questionnaire and recommends the most compatible roommates from a pool of candidates. It applies hard rules first (for example, a severe snorer is never paired with a very light sleeper, and any deal-breakers the student sets are respected), then ranks the remaining candidates by a compatibility score and explains each recommendation in plain language.
+**Roommate Finder** is an intelligent agent that takes a student's lifestyle questionnaire and recommends the most compatible roommates from a pool of candidates. It applies the student's deal-breakers first (for example, the same work shift), then ranks the remaining candidates by a compatibility score and explains each recommendation in plain language.
 
-**Scope:** an individual course prototype built on a small dataset (synthetic profiles created by the student, see the Data Card). It is not a deployed housing system and must not be used for real housing decisions.
+**Scope:** an individual course prototype built on small datasets: 750 synthetic sample profiles, 75 real classmates' survey answers stored as codes, and 1,333 rated pairs from another dataset for testing (see the Data Card and `METHODS.md`). It is not a deployed housing system and must not be used for real housing decisions.
 
 **Target user:** students looking for a roommate.
-**Input:** a questionnaire (sleep schedule, tidiness, noise tolerance, snoring, hobbies, budget or similar) plus optional priorities and deal-breakers.
-**Output:** the top-k ranked matches with a score, reasons and any warnings.
+**Input:** the survey questions (gender, work or study shift, sleep schedule, cleanliness, noise level, smoking, pets), plus the student's deal-breakers and how much each habit matters.
+**Output:** the top 5 matches with a score, the reasons (same, close or different on each habit) and the points behind each percent.
 
 ---
 
@@ -25,14 +25,14 @@ Students who share a room are often paired by chance or by first-come, first-ser
 
 #### 2.1 Performance Measures
 
-| Measure | Target |
-|---|---|
-| Ranking quality (precision@3 on a frozen test set) | Better than the baseline of counting matching answers |
-| Top-3 hit rate on 10 hand-written test cases | At least 8 of 10 |
-| Hard-rule violations in any output | 0 |
-| Response time for one query | Under 1 second |
-| Every recommendation includes at least one reason | 100% |
-| Fairness | No sensitive attributes (religion, ethnicity, nationality) used as features |
+| Measure | Target | Result |
+|---|---|---|
+| Precision@5 on 267 held-out rated pairs (`evaluate.py`) | Better than random order | 0.79 (weighted), 0.80 (cosine), random 0.35 |
+| NDCG@5 on the same pairs | Better than random order | 0.95 (weighted), 0.96 (cosine), random 0.77 |
+| Deal-breaker violations in any output | 0 | 0 (it is a filter, checked by the tests) |
+| Response time for one query (825 profiles) | Under 1 second | About 0.01 s (weighted), 0.03 s (cosine) |
+| Every recommendation includes reasons | 100% | 100% (every card shows Same / Close / Different and "Why X%?") |
+| Fairness | No sensitive attributes (religion, ethnicity, nationality) used | None are collected. Gender is used only if the student picks it as a deal-breaker; it is never scored. |
 
 #### 2.2 Environment
 
@@ -42,30 +42,30 @@ The task environment is the pool of student profiles plus the questionnaire answ
 |---|---|---|
 | Observable | **Partially observable** | The agent only sees self-reported answers. It cannot observe real habits, personality changes or how two people would actually get along. |
 | Deterministic | **Stochastic** | The real outcome of living together is uncertain, and answers are noisy. (The software computation itself is deterministic: the same input gives the same ranking.) |
-| Episodic / sequential | **Episodic** | Each query is independent. A recommendation does not change how the next one is made. |
-| Static / dynamic | **Static** | The candidate pool does not change while one recommendation is computed. (It would be semi-dynamic if new students could join between queries.) |
-| Discrete / continuous | **Discrete** | Finite set of candidates, integer questionnaire scales, and a discrete action: choose a ranked list. |
-| Agents | **Single-agent** | One recommender agent serves one query at a time. If the system later pairs everyone at once, other students' choices make it multi-agent. |
+| Episodic / sequential | **Episodic** | Each query is independent. A recommendation does not change how the next one is made. (Star ratings are stored, and the student can choose to adopt the weights they suggest, but nothing changes automatically.) |
+| Static / dynamic | **Static** | The candidate pool does not change while one recommendation is computed. (It is semi-dynamic between queries, because students can save their answers and join the pool.) |
+| Discrete / continuous | **Discrete** | Finite set of candidates, multiple-choice answers, and a discrete action: choose a ranked list. |
+| Agents | **Single-agent** | One recommender agent serves one query at a time. If the system later paired everyone at once, other students' choices would make it multi-agent. |
 | Known / unknown | **Known** | The rules and scoring are defined by the designer. |
 
 #### 2.3 Actuators
 
-The agent has no physical actuators. It acts through software outputs:
+The agent has no physical actuators. It acts through the app's screen:
 
-- Ranked table of the top-k matches with a compatibility score
-- Short reasons for each match ("similar sleep schedule") and warnings ("big gap in cleanliness")
-- Exclusion of candidates who break a hard rule
-- Optional export of results to a CSV file
+- The top 5 matches as cards, each with a percent score
+- Reasons for each match (which habits are the same, close or different) and the points each habit earned ("Why 82%?")
+- Hiding every candidate who breaks a deal-breaker, with a message when nobody is left
+- A ranked table of everyone who passed
+- Download buttons for the collected ratings and saved answers (CSV)
 
 #### 2.4 Sensors
 
 The agent perceives its environment through software inputs:
 
-- Questionnaire answers entered in the interface (sliders, checkboxes, form fields)
-- User settings: importance of each factor and deal-breaker limits
-- Candidate profile database (CSV file)
-- Stored scoring settings or trained model file
-- Optional feedback on past matches, if collected later
+- Questionnaire answers entered in the left panel (the same questions as the class survey)
+- User settings: deal-breakers, how much each habit counts (sliders) and the matching method
+- Candidate profiles: `profiles1.csv` (750 samples) and `real_students.csv` (real students, as codes)
+- 1 to 5 star ratings of shown matches ("Would you live with them?")
 
 ---
 
@@ -74,23 +74,23 @@ The agent perceives its environment through software inputs:
 ```mermaid
 flowchart LR
     subgraph S["Sensors (inputs)"]
-        A["Questionnaire form / GUI"]
-        B["Profile database (CSV)"]
-        C["User settings: priorities and deal-breakers"]
+        A["Questionnaire (left panel)"]
+        B["Profiles: samples + real students (CSV)"]
+        C["Settings: deal-breakers, weights, method"]
     end
 
     subgraph CORE["Core AI processing"]
-        D["Validation and scaling"]
-        E["Hard-rule filter"]
-        F["Weighted similarity (baseline method)"]
-        G["Trained model (compatibility probability)"]
+        D["Ordinal encoding (answers to 0-1)"]
+        E["Deal-breaker filter"]
+        F["Method A: weighted habit score"]
+        G["Method B: cosine similarity (k-NN)"]
         H["Ranking and explanation"]
     end
 
     subgraph ACT["Actuators (outputs)"]
-        I["Top-k ranked matches"]
-        J["Reasons and warnings"]
-        K["CSV export"]
+        I["Top 5 matches"]
+        J["Reasons and points per habit"]
+        K["Ratings and CSV downloads"]
     end
 
     A --> D
@@ -103,18 +103,19 @@ flowchart LR
     G --> H
     H --> I
     H --> J
-    H --> K
+    I --> K
 
-    T["Frozen test cases"] -.-> M["Offline evaluation: precision@3 vs baseline"]
-    H -.-> M
+    T["267 held-out rated pairs"] -.-> M["Offline evaluation: Precision@5 and NDCG@5 vs random"]
+    F -.-> M
+    G -.-> M
 ```
 
 **How the flow works**
 
-1. **Sensors** collect the student's answers, their settings and the candidate database.
-2. **Validation and scaling** check the values and put all features on the same scale.
-3. The **hard-rule filter** removes any candidate who breaks a rule or deal-breaker, so no score can override it.
-4. **Scoring** compares the student with each remaining candidate using a weighted similarity (also the baseline) and, if included, a trained model.
-5. **Ranking and explanation** sorts the candidates and generates reasons.
-6. **Actuators** show the top-k list with reasons and warnings, and can export the results.
-7. **Offline evaluation** (dashed) measures the system on frozen test cases and compares it with the baseline.
+1. **Sensors** collect the student's answers, their settings and the candidate profiles.
+2. **Ordinal encoding** turns each answer into a number from 0 to 1 that keeps its order (smoking: No = 1, Occasionally = 0.5, Yes = 0).
+3. The **deal-breaker filter** removes any candidate with a different answer on a deal-breaker, so no score can override it.
+4. **Scoring** compares the student with each remaining candidate using the chosen method: the weighted habit score (1 minus the distance per habit) or cosine similarity of the answer vectors. A habit either person left blank is left out, not guessed.
+5. **Ranking and explanation** sorts the candidates and shows the points each habit earned.
+6. **Actuators** show the top 5 with reasons, collect star ratings, and offer the data as CSV downloads.
+7. **Offline evaluation** (dashed) measures both methods on held-out rated pairs and compares them with random order (`evaluate.py`, the app's Evaluation tab, `METHODS.md`).

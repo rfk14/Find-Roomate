@@ -92,3 +92,16 @@ def test_score_parts_skip_unanswered_and_zero_weight_habits():
     weights = {"pets": 0}
     row = rank_matches(pool, user, weights).iloc[0]
     assert [label for label, _, _ in score_parts(row, weights)] == ["Cleanliness"]
+
+
+def test_blank_answer_does_not_pass_a_deal_breaker():
+    pool = pd.DataFrame({"user_name": ["A", "B"], "gender": ["Male", None], "work_shift": ["Morning", "Morning"]})
+    kept = apply_hard_rules(pool, {"gender": "Male", "work_shift": "Morning"}, ["work_shift", "gender"])
+    assert kept["user_name"].tolist() == ["A"]
+
+
+def test_load_profiles_has_samples_and_real_students():
+    import schema
+    everyone = schema.load_profiles()
+    counts = everyone[schema.SOURCE_COL].value_counts()
+    assert counts[schema.BENCH] == 750 and counts[schema.REAL] == len(pd.read_csv(schema.REAL_PROFILES_PATH))

@@ -8,7 +8,8 @@ Dashboard (right):
 1. Summary numbers: how many people were compared and passed your deal-breakers.
 2. Your top 5 matches. Each shows its percent, what is the same or different,
    the points each question gave ("Why 82%?"), and 1-5 stars to rate the match.
-3. A table of everyone, ranked, and what the ratings so far suggest.
+3. A table of everyone, ranked, and what the ratings so far suggest, with
+   buttons to download the ratings and saved answers.
 4. Evaluation: how well each matching method (weighted score or cosine
    similarity) ranks good roommates first, measured on rated pairs.
 """
@@ -19,11 +20,14 @@ import pandas as pd
 import streamlit as st
 
 import evaluate
-from matching import DEFAULT_WEIGHTS, HABIT_LABELS, METHODS, apply_hard_rules, breakdown, rank, score_parts
-from ratings import MIN_RATINGS, RATED_HABITS, load_ratings, save_rating, suggest_weights
+from matching import (
+    DEAL_BREAKER_OPTIONS, DEFAULT_DEAL_BREAKERS, DEFAULT_WEIGHTS, HABIT_LABELS, METHODS, apply_hard_rules, breakdown,
+    rank, score_parts,
+)
+from ratings import MIN_RATINGS, RATED_HABITS, RATINGS_PATH, load_ratings, save_rating, suggest_weights
 import schema
 from schema import (
-    CLEANLINESS, PET_OPTIONS, REAL, SLEEP_SCHEDULES, SMOKING, SOURCE_COL, WORK_SHIFTS, ensure_schema,
+    BENCH, CLEANLINESS, PET_OPTIONS, REAL, SLEEP_SCHEDULES, SMOKING, SOURCE_COL, WORK_SHIFTS, ensure_schema,
 )
 
 TOP_N = 5
@@ -38,7 +42,6 @@ QUESTIONS = {
     "smoking": ("Do you smoke?", SMOKING),
     "pets": ("Are you okay living with pets?", PET_OPTIONS),
 }
-DEAL_BREAKER_OPTIONS = ["work_shift", "gender", "cleanliness", "noise_preference", "smoking", "pets"]
 WEIGHTED_HABITS = ["sleep_schedule", "cleanliness", "noise_preference", "smoking", "pets"]
 
 st.set_page_config(page_title="Roommate Matchmaker", page_icon="🏠", layout="wide")
@@ -47,16 +50,13 @@ st.set_page_config(page_title="Roommate Matchmaker", page_icon="🏠", layout="w
 # ---------------------------------------------------------------- data helpers
 def read_real_students():
     """Real students (codes, no names). Empty if nobody has been imported or saved yet."""
-    path = Path(schema.REAL_PROFILES_PATH)
-    return ensure_schema(pd.read_csv(path)) if path.exists() else ensure_schema(pd.DataFrame(columns=schema.ALL_COLUMNS))
+    return schema.read_profiles(schema.REAL_PROFILES_PATH)
 
 
 @st.cache_data
 def load_data(real_file_version):
     """Sample profiles + real students. real_file_version reloads the data when that file changes."""
-    samples = ensure_schema(pd.read_csv(schema.SAMPLE_PROFILES_PATH))
-    real = read_real_students()
-    return ensure_schema(pd.concat([samples, real.astype(object)], ignore_index=True))
+    return schema.load_profiles()
 
 
 def real_file_version():
@@ -159,6 +159,26 @@ def show_match(position, row, me, weights, method):
         st.feedback("stars", key=key, on_change=on_rate, args=(key, match))
 
 
+def show_downloads(ratings):
+    """Ratings and saved answers live in two files next to the app. Let the owner keep a copy."""
+    st.markdown("#### Keep a copy")
+    st.caption(
+        "Ratings and saved answers are stored in files next to the app. On a free hosted copy "
+        "(for example Streamlit Community Cloud) those files go back to the GitHub version when the "
+        "app restarts, so download them first."
+    )
+    real_path = Path(schema.REAL_PROFILES_PATH)
+    with st.container(horizontal=True):
+        st.download_button(
+            "Download ratings (CSV)", ratings.to_csv(index=False), file_name=Path(RATINGS_PATH).name,
+            mime="text/csv", icon=":material/download:", disabled=ratings.empty,
+        )
+        st.download_button(
+            "Download saved answers (CSV)", real_path.read_bytes() if real_path.exists() else b"",
+            file_name=real_path.name, mime="text/csv", icon=":material/download:", disabled=not real_path.exists(),
+        )
+
+
 def show_ratings_tab(weights):
     ratings = load_ratings()
     left, right = st.columns(2)
@@ -171,14 +191,15 @@ def show_ratings_tab(weights):
             f"After {MIN_RATINGS} ratings, this shows which habits matter most to students: "
             "a habit counts more when matching on it goes with more stars."
         )
-        return
-    table = pd.DataFrame({
-        "Habit": [HABIT_LABELS[h] for h in suggested],
-        "Your slider (0-5)": [weights[h] for h in suggested],
-        "Suggested by ratings (0-5)": [max(0, min(5, round(w * 2))) for w in suggested.values()],
-    })
-    st.dataframe(table, hide_index=True, width="stretch")
-    st.button("Use these weights", on_click=use_suggested_weights, args=(suggested,), type="primary")
+    else:
+        table = pd.DataFrame({
+            "Habit": [HABIT_LABELS[h] for h in suggested],
+            "Your slider (0-5)": [weights[h] for h in suggested],
+            "Suggested by ratings (0-5)": [max(0, min(5, round(w * 2))) for w in suggested.values()],
+        })
+        st.dataframe(table, hide_index=True, width="stretch")
+        st.button("Use these weights", on_click=use_suggested_weights, args=(suggested,), type="primary")
+    show_downloads(ratings)
 
 
 everyone = load_data(real_file_version())
@@ -235,7 +256,7 @@ with st.sidebar:
             "Deal-breakers",
             DEAL_BREAKER_OPTIONS,
             selection_mode="multi",
-            default=["work_shift"],
+            default=DEFAULT_DEAL_BREAKERS,
             format_func=HABIT_LABELS.get,
             key="deal_breakers",
             help="People with a different answer on these are hidden, not just scored lower.",
@@ -296,16 +317,18 @@ st.caption(f"Method: {METHODS[method]}"
            + (" · Deal-breakers: " + ", ".join(HABIT_LABELS[d] for d in deal_breakers) if deal_breakers else ""))
 
 if pool.empty:
-    st.warning("There are no real student profiles yet. Turn off **Only real students** to see sample profiles.")
+    st.warning("There are no other real students to match with yet. Turn off **Only real students** to see sample profiles.")
     st.stop()
 
 passed = apply_hard_rules(pool, me, deal_breakers)
+# The sample profiles have no gender, so a Gender deal-breaker hides every one of them. Say so.
+no_gender = int((pool["gender"].isna() & (pool[SOURCE_COL] == BENCH)).sum()) if "gender" in deal_breakers else 0
+gender_note = f"The {no_gender} sample profiles have no gender, so the Gender deal-breaker hides them." if no_gender else ""
 if passed.empty:
-    hint = ""
-    if "gender" in deal_breakers and pool["gender"].isna().all():
-        hint = " The sample profiles have no gender, so the Gender deal-breaker hides all of them."
-    st.warning(f"Nobody passes all your deal-breakers.{hint} Remove one on the left and search again.")
+    st.warning(f"Nobody passes all your deal-breakers. {gender_note} Remove one on the left and search again.")
     st.stop()
+if gender_note:
+    st.info(gender_note, icon=":material/info:")
 
 ranked = rank(passed, me, weights, method)
 top = ranked.head(TOP_N)

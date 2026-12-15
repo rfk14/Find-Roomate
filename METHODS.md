@@ -5,12 +5,12 @@ The app is a **content-based recommender**: it recommends people (items) to a st
 ## 1. Pipeline
 
 1. **Input:** the student's answers to the survey (work shift, gender, sleep schedule, cleanliness, noise, smoking, pets).
-2. **Hard filters (deal-breakers):** candidates whose answer differs on a chosen deal-breaker (work shift by default) are removed. This is a filter, not a score.
+2. **Hard filters (deal-breakers):** the student picks which answers must be the same (work shift by default; gender, cleanliness, noise, smoking and pets can be added). Candidates with a different or blank answer on a deal-breaker are removed. This is a filter, not a score. The 750 sample profiles have no gender, so a Gender deal-breaker removes all of them, and the app says so.
 3. **Scoring:** every remaining candidate gets a similarity from 0 to 100 with one of the two methods below.
 4. **Ranking:** candidates are sorted by score, and the top $k = 5$ are shown with the points each habit contributed.
-5. **Feedback:** the student can rate each match from 1 to 5 stars; the ratings are stored for evaluation and for tuning weights later.
+5. **Feedback:** the student can rate each match from 1 to 5 stars. The ratings are stored in `match_ratings.csv`; after 10 ratings the app suggests weights from them (each habit's weight follows the correlation between its similarity and the stars), and the student decides whether to use them.
 
-Scored habits: sleep schedule, cleanliness, noise, smoking and pets. Default weights $w$: smoking 1.5, the others 1.0 (smoking had the strongest link to compatibility in `training_data.csv`, $r = 0.55$). A habit that either person left blank is left out instead of guessed.
+Scored habits: sleep schedule, cleanliness, noise, smoking and pets. Default weights $w$: smoking 1.5, the others 1.0 (smoking had the strongest link to compatibility in `training_data.csv`, $r = 0.56$ against 0.39–0.49 for the others; see `data_demo.ipynb`). A habit that either person left blank is left out instead of guessed.
 
 ## 2. Method A: weighted habit score
 
@@ -74,7 +74,8 @@ The lead is not significant. A paired bootstrap (200 resamples of the 267 pairs,
 - **Different population.** The rated pairs come from another dataset (other universities, four habits, more answer levels). The class survey (75 students) has no pair ratings, so the results show how the methods behave, not how they do on this class.
 - **Simulated candidate lists.** Real users rank many candidates; the evaluation builds lists from independent pairs, which is an approximation.
 - **Threshold choice.** "Good match = 80+" is a choice. Other thresholds move Precision@5 but not NDCG@5, which uses the scores directly.
-- **Hand-set weights.** Weights come from one correlation in the pair data, not from training. Learning them (e.g. regression on the star ratings) is future work.
+- **Hand-set weights.** The default weights come from one correlation in the pair data, not from training. After 10 star ratings the app suggests weights (one correlation per habit), but the student decides whether to use them. A properly trained model (e.g. regression on many ratings) is future work.
 - **Small sample.** 267 test pairs and 75 survey students: differences of a few points may not hold on new data.
+- **Files on a hosted copy.** Saved answers and ratings are plain CSV files next to the app. A free host resets them on restart, so they are downloaded from the Ratings tab; there is no database or login.
 - **Self-reported answers.** People describe their own habits, which may not match how they live.
 - **Symmetry.** Both scores are symmetric: A's match with B is B's match with A. Real compatibility may not be.

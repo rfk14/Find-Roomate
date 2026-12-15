@@ -10,12 +10,15 @@ cd Find-Roomate
 pip install -r requirements.txt
 
 streamlit run app.py          # the app
-jupyter lab data_demo.ipynb   # the notebook
+python evaluate.py            # Precision@5 and NDCG@5 for both methods
+pytest                        # the tests
 ```
+
+To open the notebook, use VS Code, or `pip install jupyterlab` and then `jupyter lab data_demo.ipynb`.
 
 ## How It Works
 
-- **Deal-breakers:** Work shift must match by default. You can also tap gender, cleanliness, noise, smoking or pets to make them must-match. Anyone with a different answer is hidden, not just scored low.
+- **Deal-breakers:** Work shift must match by default. You can also tap gender, cleanliness, noise, smoking or pets to make them must-match, or untap work shift. Anyone with a different answer is hidden, not just scored low. The sample profiles have no gender, so the Gender deal-breaker hides all of them; the app says so when that happens.
 - **Habit scoring:** Sleep schedule, cleanliness, noise, smoking and pets each become a number from 0 to 1, and the closer two people are, the higher the score. You choose how much each habit matters. A habit one person didn't answer is left out of their score instead of guessed.
 - **Pets:** the survey asks "Are you okay living with pets?" (yes or no). Same answer gets full pet points, different answer gets zero. In the sample profiles, pet owners count as pet-friendly, and "No Pets" is left out because it doesn't answer that question.
 - **Why this score:** each habit is worth part of 100 points (its share of the total weight). Under every match, "Why 82%?" shows how many of those points each habit earned; together they add up to the percent.
@@ -30,17 +33,21 @@ The left panel holds the survey questions, deal-breakers and weights. The dashbo
 
 The percentage in the app is this raw habit similarity. No calibration is applied in the app.
 
-### Notebook benchmark (separate data)
+### Saving on a hosted copy
 
-`data_demo.ipynb` tests the same idea on `training_data.csv`, 1,333 rated pairs with their own four habits (cleanliness, noise, smoking, pets). On the 267 pairs held out for testing:
+Saved answers go to `real_students.csv` and ratings to `match_ratings.csv`, next to the app. On a free host such as Streamlit Community Cloud, those files go back to the GitHub version whenever the app restarts. The Ratings tab has two download buttons, so download both before a restart (for example after a class session) and commit or keep the files.
+
+### Notebook (separate data)
+
+`data_demo.ipynb` uses the app's own code (`matching.py`, `evaluate.py`). It matches one example student with both methods, shows where a percent comes from, and tests the habit score on `training_data.csv`, 1,333 rated pairs with their own four habits (cleanliness, noise, smoking, pets). It splits them 80/20 and saves the 267 held-out pairs as `blind_test_pairs.csv`, which `evaluate.py` uses. On those 267 pairs (`benchmark_results.csv`):
 
 | Model | Average error (MAE) | Correlation (r) |
 |---|---|---|
-| Always guess the average | 14.41% | n/a |
-| Raw habit similarity | 10.53% | 0.814 |
-| Raw similarity + linear fit (`0.66 × raw + 25.40`) | 8.43% | 0.814 |
+| Always guess the average | 14.41 | n/a |
+| Raw habit similarity | 10.52 | 0.814 |
+| Raw similarity + linear fit (`0.66 × raw + 25.35`) | 8.43 | 0.814 |
 
-That linear fit was learned on those pairs only, so it is not used to rescale the app's scores. Smoking was the habit most linked to a good pairing in that data (r = 0.55), so it gets the highest default weight.
+That linear fit was learned on another dataset, so it is not used to rescale the app's scores. Smoking was the habit most linked to a good pairing in that data (r = 0.56, the others 0.39 to 0.49), so it gets the highest default weight.
 
 ## Adding Real Student Data
 
@@ -60,9 +67,10 @@ Names are never written. Each person gets a pseudonym such as `Student-3f9a1c2e`
 ## Tests
 
 ```bash
-pip install pytest
 pytest
 ```
+
+The tests click through the app, check both scoring methods and the evaluation, run the survey import on made-up names, and run the notebook's code.
 
 ## Project Files
 
@@ -77,10 +85,13 @@ pytest
 | `schema.py` | Column names and answer labels shared by the app, scoring and import |
 | `merge_real_data.py` | Adds survey answers to `real_students.csv` as codes, without names |
 | `real_students.csv` | The real survey answers, one code per student |
-| `data_demo.ipynb` | Benchmark on `training_data.csv` and charts |
+| `data_demo.ipynb` | One example match with the app's code, the benchmark on `training_data.csv`, and charts |
 | `profiles1.csv` | The 750 sample profiles |
-| `training_data.csv` | 1,333 rated pairs used for the notebook benchmark |
-| `tests/` | pytest tests, including a click-through of the app; the survey fixture uses made-up names |
+| `training_data.csv` | 1,333 rated pairs (another dataset) for the benchmark |
+| `train_pairs.csv`, `blind_test_pairs.csv` | The notebook's 80/20 split of those pairs; `evaluate.py` uses the 267 held-out ones |
+| `benchmark_results.csv`, `evaluation_results.csv`, `feature_correlation.png` | Saved results from the notebook and `evaluate.py` |
+| `README_PEAS_section.md`, `dataCard.md` | Report sections: problem, PEAS, architecture, and the data card |
+| `tests/` | pytest tests; the survey fixture uses made-up names |
 
 ## Note
 

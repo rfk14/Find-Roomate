@@ -10,6 +10,8 @@ Answer labels come from two sources:
   * the 750 synthetic Benchmark profiles (Light / Heavy Sleeper, Has Cat / Has Dog ...)
 Both sets are kept as-is; ENCODINGS below turns both into the same numbers.
 """
+from pathlib import Path
+
 import pandas as pd
 
 SOURCE_COL, REAL, BENCH = "Source", "Real Student", "Benchmark"
@@ -94,3 +96,17 @@ def ensure_schema(df):
     for col in INT_COLUMNS:
         df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")  # keep 2, not 2.0
     return df[ALL_COLUMNS + [c for c in df.columns if c not in ALL_COLUMNS]]
+
+
+def read_profiles(path):
+    """One profiles CSV with every column, or an empty table if the file does not exist yet."""
+    if not Path(path).exists():
+        return ensure_schema(pd.DataFrame(columns=ALL_COLUMNS))
+    return ensure_schema(pd.read_csv(path))
+
+
+def load_profiles():
+    """Everyone the app can match you with: the 750 sample profiles plus the real students."""
+    samples = read_profiles(SAMPLE_PROFILES_PATH)
+    real = read_profiles(REAL_PROFILES_PATH)
+    return ensure_schema(pd.concat([samples, real.astype(object)], ignore_index=True))

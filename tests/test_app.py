@@ -94,3 +94,35 @@ def test_cosine_method_and_evaluation_tab(app):
     assert any("Cosine similarity (k-NN)" in c.value for c in app.caption)
     tables = [d.value for d in app.dataframe if "NDCG@5" in d.value.columns]
     assert len(tables) == 1 and len(tables[0]) == 4
+
+
+def test_gender_deal_breaker_says_sample_profiles_are_hidden(tmp_path, monkeypatch):
+    real = tmp_path / "real_students.csv"
+    pd.DataFrame([made_up_student("Student-aaaa", "Male")]).to_csv(real, index=False)
+    monkeypatch.setattr(ratings, "RATINGS_PATH", tmp_path / "match_ratings.csv")
+    monkeypatch.setattr(schema, "REAL_PROFILES_PATH", str(real))
+    st.cache_data.clear()
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    app.toggle[0].set_value(False)  # include the sample profiles
+    next(b for b in app.get("button_group") if b.key == "deal_breakers").set_value(["work_shift", "gender"])
+    app.button[0].click().run()
+    assert not app.exception
+    assert any("750 sample profiles have no gender" in i.value for i in app.info)
+    assert {m.label: m.value for m in app.metric}["Pass your deal-breakers"] == "1"
+
+
+def test_ratings_tab_offers_downloads(app):
+    app.button[0].click().run()
+    app.get("feedback")[0].set_value(4).run()
+    labels = [b.proto.label for b in app.get("download_button")]
+    assert labels == ["Download ratings (CSV)", "Download saved answers (CSV)"]
+
+
+def test_only_yourself_saved_gives_a_clear_message(app):
+    app.text_input[0].input("Sam")
+    app.checkbox[0].check()
+    app.button[0].click().run()          # saves Sam, the first real student
+    app.toggle[0].set_value(True)        # only real students: nobody but Sam
+    app.button[0].click().run()
+    assert not app.exception
+    assert "no other real students" in app.warning[0].value

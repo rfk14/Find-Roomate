@@ -32,7 +32,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from schema import ALL_COLUMNS, PAST_HABITS, REAL, REAL_PROFILES_PATH, SOURCE_COL, ensure_schema
+from schema import ALL_COLUMNS, PAST_HABITS, REAL, REAL_PROFILES_PATH, SOURCE_COL, ensure_schema, read_profiles
 
 SALT_PATH = Path(".pseudonym_salt")
 
@@ -189,9 +189,7 @@ def pseudonym(person_key, salt):
 
 
 def load_profiles(path):
-    if not Path(path).exists():
-        return ensure_schema(pd.DataFrame(columns=ALL_COLUMNS))
-    return ensure_schema(pd.read_csv(path))
+    return read_profiles(path)
 
 
 def oldest_first(survey):

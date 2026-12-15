@@ -1,5 +1,4 @@
-Evaluation,Pairs,MAE,Pearson_r
-Mean Baseline (blind test),267,14.41,
-Uncalibrated Raw Similarity (blind test),267,10.53,0.814
-OLS Linear Calibration (blind test),267,8.43,0.814
-OLS Linear Calibration (real-world survey pairs),0,,
+Model,MAE,Pearson r
+Always guess the average,14.405,
+Raw habit similarity,10.517,0.814
+Raw similarity + linear fit (0.66 x raw + 25.35),8.432,0.814
