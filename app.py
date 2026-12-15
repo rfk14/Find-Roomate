@@ -45,7 +45,7 @@ st.set_page_config(page_title="Roommate Matchmaker", page_icon="🏠", layout="w
 
 # ---------------------------------------------------------------- data helpers
 def read_real_students():
-    """Real students (git-ignored file). Empty if nobody has been imported or saved yet."""
+    """Real students (codes, no names). Empty if nobody has been imported or saved yet."""
     path = Path(schema.REAL_PROFILES_PATH)
     return ensure_schema(pd.read_csv(path)) if path.exists() else ensure_schema(pd.DataFrame(columns=schema.ALL_COLUMNS))
 

@@ -1,0 +1,76 @@
+user_name,work_shift,profession,personality,cleanliness,bedtime,wake_time,sleep_type,noise_preference,social_energy_rating,room_type_preference,privacy_importance,pets,smoking_drinking,dietary_restrictions,gender,sleep_schedule,smoking,past_roommate_score,past_roommate_habits,Source
+Student-00502414,Morning,,,Both,,,,Quiet,,,,Pet-Friendly,,,Female,Early Bird,No,6,Clean / Organised; Quiet; Same sleep schedule; Non-smoker,Real Student
+Student-00897308,Morning,,,Both,,,,Quiet,,,,Pet-Friendly,,,Male,Early Bird,No,8,Quiet,Real Student
+Student-020f888f,Night,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Female,Night Owl,No,9,Clean / Organised,Real Student
+Student-02124e73,Night,,,Organised,,,,Moderate,,,,Pet-Friendly,,,Female,Early Bird,Occasionally,8,Clean / Organised; Same sleep schedule,Real Student
+Student-0646baeb,Morning,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Female,Early Bird,No,,,Real Student
+Student-0fb08d3d,Morning,,,Organised,,,,Moderate,,,,Not Pet-Friendly,,,Female,Early Bird,Occasionally,10,Clean / Organised; Same sleep schedule,Real Student
+Student-1b44a469,Morning,,,Messy,,,,Quiet,,,,Not Pet-Friendly,,,Male,Early Bird,Occasionally,4,Clean / Organised; Quiet; Same sleep schedule; Non-smoker,Real Student
+Student-1d15bd08,Morning,,,Messy,,,,Social,,,,Not Pet-Friendly,,,Male,Early Bird,No,4,Same sleep schedule; Non-smoker,Real Student
+Student-2298f527,Night,,,Organised,,,,Moderate,,,,Pet-Friendly,,,Female,Night Owl,No,8,Same sleep schedule,Real Student
+Student-2440ac68,Morning,,,Both,,,,Quiet,,,,Not Pet-Friendly,,,Male,Night Owl,No,10,Same sleep schedule,Real Student
+Student-2506fe1c,Morning,,,Both,,,,Social,,,,Not Pet-Friendly,,,Male,Early Bird,No,4,Clean / Organised,Real Student
+Student-2817893f,Morning,,,Both,,,,Moderate,,,,Not Pet-Friendly,,,Male,Early Bird,Occasionally,3,Same sleep schedule,Real Student
+Student-28dafe5c,Night,,,Organised,,,,Moderate,,,,Pet-Friendly,,,Male,Night Owl,Yes,10,Clean / Organised; Quiet,Real Student
+Student-2d4b0998,Morning,,,Both,,,,Moderate,,,,Not Pet-Friendly,,,Male,Night Owl,No,5,Quiet; Non-smoker,Real Student
+Student-33285eb0,Morning,,,Messy,,,,Social,,,,Not Pet-Friendly,,,Male,Early Bird,Occasionally,6,Same sleep schedule,Real Student
+Student-34842ebe,Morning,,,Both,,,,Social,,,,Pet-Friendly,,,Female,Night Owl,Yes,6,Same sleep schedule,Real Student
+Student-3a113564,Night,,,Messy,,,,Moderate,,,,Not Pet-Friendly,,,Male,Night Owl,No,3,Non-smoker,Real Student
+Student-3b59eef7,Night,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Male,Night Owl,No,10,Non-smoker,Real Student
+Student-3d8423d0,Morning,,,Organised,,,,Moderate,,,,Not Pet-Friendly,,,Male,Early Bird,Yes,10,Clean / Organised,Real Student
+Student-3df85c91,Morning,,,Organised,,,,Quiet,,,,Not Pet-Friendly,,,Male,Early Bird,No,8,Quiet; Non-smoker,Real Student
+Student-3e552eff,Morning,,,Both,,,,Moderate,,,,Not Pet-Friendly,,,Male,Early Bird,No,5,Same sleep schedule,Real Student
+Student-43e60075,Morning,,,Organised,,,,Quiet,,,,Not Pet-Friendly,,,Male,Early Bird,Occasionally,3,Quiet,Real Student
+Student-47602a92,Morning,,,Both,,,,Moderate,,,,Pet-Friendly,,,Male,Night Owl,No,4,Non-smoker,Real Student
+Student-494d0168,Morning,,,Messy,,,,Quiet,,,,Pet-Friendly,,,Male,Night Owl,No,5,Quiet,Real Student
+Student-4977967b,Morning,,,Both,,,,Moderate,,,,Pet-Friendly,,,Male,Night Owl,Occasionally,5,Same sleep schedule,Real Student
+Student-4beae538,Morning,,,Messy,,,,Social,,,,Not Pet-Friendly,,,Female,Early Bird,Occasionally,10,Same sleep schedule,Real Student
+Student-4d26a139,Morning,,,Both,,,,Quiet,,,,Pet-Friendly,,,Male,Night Owl,Yes,5,Non-smoker,Real Student
+Student-5c820b4d,Night,,,Both,,,,Moderate,,,,Not Pet-Friendly,,,Male,Night Owl,No,8,Quiet; Same sleep schedule,Real Student
+Student-5dc34d43,Night,,,Messy,,,,Moderate,,,,Pet-Friendly,,,Male,Night Owl,Occasionally,8,Same sleep schedule,Real Student
+Student-5f6450ef,Morning,,,Organised,,,,Moderate,,,,Pet-Friendly,,,Male,Early Bird,No,6,Clean / Organised; Quiet; Same sleep schedule,Real Student
+Student-65ca3354,Morning,,,Organised,,,,Moderate,,,,Pet-Friendly,,,Male,Early Bird,No,9,Clean / Organised; Quiet; Same sleep schedule,Real Student
+Student-67d590f6,Night,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Male,Early Bird,No,10,Clean / Organised; Quiet; Same sleep schedule; Non-smoker,Real Student
+Student-67f3adc1,Night,,,Both,,,,Moderate,,,,Pet-Friendly,,,Female,Early Bird,Occasionally,8,Same sleep schedule,Real Student
+Student-69582ea9,Night,,,Organised,,,,Quiet,,,,Not Pet-Friendly,,,Male,Night Owl,Occasionally,9,Clean / Organised; Quiet; Same sleep schedule,Real Student
+Student-6a18457e,Morning,,,Organised,,,,Moderate,,,,Pet-Friendly,,,Female,Early Bird,Occasionally,5,Quiet; Non-smoker,Real Student
+Student-6cd1f5ea,Morning,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Male,Night Owl,Yes,6,Non-smoker,Real Student
+Student-6dae4c8b,Night,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Female,Night Owl,No,8,Clean / Organised; Non-smoker,Real Student
+Student-7049fa5d,Morning,,,Organised,,,,Quiet,,,,Not Pet-Friendly,,,Male,Early Bird,Yes,10,Clean / Organised; Quiet; Same sleep schedule,Real Student
+Student-713c4399,Night,,,Both,,,,Moderate,,,,Not Pet-Friendly,,,Male,Early Bird,No,6,Same sleep schedule,Real Student
+Student-726402d6,Morning,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Male,Early Bird,No,2,Clean / Organised; Quiet; Same sleep schedule; Non-smoker,Real Student
+Student-82aada2a,Night,,,Messy,,,,Moderate,,,,Pet-Friendly,,,Female,Night Owl,Yes,10,Same sleep schedule,Real Student
+Student-84159918,Night,,,Both,,,,Social,,,,Pet-Friendly,,,Male,Early Bird,Occasionally,6,Clean / Organised; Same sleep schedule,Real Student
+Student-86285405,Morning,,,Organised,,,,Moderate,,,,Not Pet-Friendly,,,Female,Early Bird,Occasionally,7,Same sleep schedule,Real Student
+Student-88293eb8,Morning,,,Both,,,,Moderate,,,,Pet-Friendly,,,Male,Night Owl,No,,,Real Student
+Student-89ea2fd6,Morning,,,Both,,,,Quiet,,,,Not Pet-Friendly,,,Male,Early Bird,No,5,Quiet,Real Student
+Student-901dec7d,Morning,,,Both,,,,Moderate,,,,Not Pet-Friendly,,,Male,Early Bird,No,7,Quiet,Real Student
+Student-93c62cb6,Morning,,,Both,,,,Social,,,,Not Pet-Friendly,,,Female,Early Bird,No,8,Same sleep schedule,Real Student
+Student-979d0f2a,Morning,,,Both,,,,Moderate,,,,Pet-Friendly,,,Male,Night Owl,No,5,Clean / Organised,Real Student
+Student-9a5a8c8e,Morning,,,Messy,,,,Quiet,,,,Pet-Friendly,,,Male,Early Bird,No,7,Clean / Organised; Quiet; Same sleep schedule; Non-smoker,Real Student
+Student-9b214a58,Morning,,,Messy,,,,Moderate,,,,Not Pet-Friendly,,,Male,Night Owl,Occasionally,4,Same sleep schedule,Real Student
+Student-9c6bb0bb,Morning,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Female,Early Bird,No,8,Same sleep schedule,Real Student
+Student-9e2a2505,Morning,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Male,Early Bird,No,10,Clean / Organised; Quiet; Same sleep schedule,Real Student
+Student-9ebd72a2,Night,,,Both,,,,Quiet,,,,Pet-Friendly,,,Male,Night Owl,No,8,Clean / Organised; Quiet,Real Student
+Student-a07148bc,Morning,,,Both,,,,Quiet,,,,Not Pet-Friendly,,,Female,Early Bird,No,4,Quiet,Real Student
+Student-ac2b0c69,Morning,,,Both,,,,Quiet,,,,Pet-Friendly,,,Male,Early Bird,No,10,Clean / Organised; Quiet,Real Student
+Student-bce5079b,Morning,,,Both,,,,Moderate,,,,Pet-Friendly,,,Male,Night Owl,Yes,10,Clean / Organised,Real Student
+Student-bf6bcea9,Morning,,,Organised,,,,Moderate,,,,Not Pet-Friendly,,,Male,Early Bird,Occasionally,8,Clean / Organised,Real Student
+Student-c3b4441c,Morning,,,Organised,,,,Quiet,,,,Not Pet-Friendly,,,Female,Early Bird,No,10,Same sleep schedule; Non-smoker,Real Student
+Student-c6066287,Night,,,Organised,,,,Quiet,,,,Not Pet-Friendly,,,Female,Night Owl,Occasionally,9,Clean / Organised,Real Student
+Student-cd776382,Night,,,Both,,,,Social,,,,Not Pet-Friendly,,,Male,Early Bird,No,,,Real Student
+Student-d0a6b5f2,Night,,,Organised,,,,Quiet,,,,Not Pet-Friendly,,,Female,Night Owl,No,8,Quiet,Real Student
+Student-d13fbe52,Morning,,,Organised,,,,Moderate,,,,Pet-Friendly,,,Male,Early Bird,No,10,Clean / Organised,Real Student
+Student-d1cf2896,Morning,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Male,Early Bird,No,1,Clean / Organised,Real Student
+Student-d3ad8ce2,Night,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Female,Night Owl,No,10,Clean / Organised; Quiet; Same sleep schedule; Non-smoker,Real Student
+Student-d86adda6,Morning,,,Organised,,,,Quiet,,,,Not Pet-Friendly,,,Male,Night Owl,No,2,Non-smoker,Real Student
+Student-dea99d7f,Night,,,Both,,,,Quiet,,,,Not Pet-Friendly,,,Male,Early Bird,No,5,Clean / Organised; Quiet,Real Student
+Student-ead7e984,Morning,,,Messy,,,,Social,,,,Not Pet-Friendly,,,Male,Early Bird,Yes,10,Clean / Organised; Same sleep schedule,Real Student
+Student-ed97f069,Morning,,,Both,,,,Moderate,,,,Not Pet-Friendly,,,Female,Night Owl,No,5,Quiet,Real Student
+Student-f4825ec9,Morning,,,Organised,,,,Moderate,,,,Pet-Friendly,,,Male,Early Bird,Occasionally,1,Clean / Organised; Quiet; Same sleep schedule; Non-smoker,Real Student
+Student-f4d57756,Morning,,,Both,,,,Moderate,,,,Pet-Friendly,,,Male,Night Owl,No,,,Real Student
+Student-f52fb743,Morning,,,Both,,,,Moderate,,,,Not Pet-Friendly,,,Male,Night Owl,No,,,Real Student
+Student-f6220aaa,Morning,,,Messy,,,,Social,,,,Pet-Friendly,,,Male,Early Bird,Occasionally,3,Non-smoker,Real Student
+Student-f7f34290,Morning,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Male,Night Owl,No,3,Non-smoker,Real Student
+Student-fd60ff00,Night,,,Organised,,,,Quiet,,,,Pet-Friendly,,,Male,Night Owl,No,10,Clean / Organised,Real Student
+Student-fea2c98d,Morning,,,Both,,,,Moderate,,,,Pet-Friendly,,,Female,Night Owl,Occasionally,,Clean / Organised,Real Student

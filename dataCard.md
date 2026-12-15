@@ -1,6 +1,6 @@
 ## 1. Dataset Overview
 - **Filename:** `profiles1.csv`
-- **Total Records:** 750 synthetic Benchmark profiles. Imported `Real Student` rows live in `real_students.csv` (same columns, git-ignored) and the app loads both.
+- **Total Records:** 750 synthetic Benchmark profiles. Imported `Real Student` rows live in `real_students.csv` (same columns, codes instead of names, no dates) and the app loads both.
 - **Total Attributes:** 21 columns (15 original, 5 survey columns, `Source`)
 - **Purpose:** Primary candidate database used by the Roommate Finder agent for similarity matching and hard-rule filtering.
 

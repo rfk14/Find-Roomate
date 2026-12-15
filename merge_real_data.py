@@ -16,8 +16,8 @@ What it does
      so re-running on a bigger export is safe. If someone answered more than once,
      their newest answers are kept, and a note lists names whose answers differ.
      If two different people share a name, pass --separate NAME to keep them apart.
-  5. Writes to real_students.csv, which is git-ignored. profiles1.csv keeps only
-     the 750 sample profiles.
+  5. Writes to real_students.csv: codes and answers only, no names or dates, so
+     it can be pushed. profiles1.csv keeps only the 750 sample profiles.
 
 Rows missing a required answer are listed and skipped. A blank past-roommate
 score or habits cell is fine (those questions are optional).
@@ -286,7 +286,7 @@ def merge(profiles, new_rows):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", default="jotform_responses.csv", help="survey CSV exported from Jotform")
-    ap.add_argument("--profiles", default=REAL_PROFILES_PATH, help="where real students are kept (git-ignored)")
+    ap.add_argument("--profiles", default=REAL_PROFILES_PATH, help="where real students are kept (codes, no names)")
     ap.add_argument("--dry-run", action="store_true", help="report only, do not write")
     ap.add_argument("--separate", nargs="*", default=[], metavar="NAME",
                     help="names that belong to more than one person, e.g. --separate asad")
