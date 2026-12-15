@@ -46,6 +46,10 @@ That linear fit was learned on those pairs only, so it is not used to rescale th
 2. Preview: `python merge_real_data.py --input <your-file>.csv --dry-run`
 3. Add them: `python merge_real_data.py --input <your-file>.csv`
 
+Real students go to `real_students.csv`, which is git-ignored, so classmates' answers never reach GitHub; `profiles1.csv` keeps only the 750 sample profiles. People who press "Save my answers" in the app are added to the same file. Once real students exist, the app starts with **Only real students** switched on.
+
+If someone answered more than once, their newest answers are kept. When the repeats differ, the import prints a note with both row numbers, so you can check whether it is one person changing their answers or two people with the same name.
+
 The import reads shift, sleep schedule, cleanliness, noise, smoking, pets, gender, the 1-10 past-roommate score and the past-roommate habits. Rows missing a required answer are listed and skipped; the past-roommate questions may be blank.
 
 Names are never written. Each person gets a pseudonym such as `Student-3f9a1c2e`, made from their name with a secret random key stored in `.pseudonym_salt`. That file and survey exports are git-ignored; keep the salt file if you want re-runs to recognise the same people, and never commit it. People already imported are skipped, so it's safe to re-run on a bigger export.
@@ -66,9 +70,9 @@ pytest
 | `ratings.py` | Saves the 1-5 star ratings and suggests weights from them |
 | `.streamlit/config.toml` | The app's colors, font, and light/dark themes |
 | `schema.py` | Column names and answer labels shared by the app, scoring and import |
-| `merge_real_data.py` | Adds survey answers to `profiles1.csv` |
+| `merge_real_data.py` | Adds survey answers to `real_students.csv` (git-ignored) |
 | `data_demo.ipynb` | Benchmark on `training_data.csv` and charts |
-| `profiles1.csv` | Candidate profiles |
+| `profiles1.csv` | The 750 sample profiles |
 | `training_data.csv` | 1,333 rated pairs used for the notebook benchmark |
 | `tests/` | pytest tests, including a click-through of the app; the survey fixture uses made-up names |
 

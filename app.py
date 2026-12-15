@@ -11,6 +11,7 @@ Dashboard (right):
 3. A table of everyone, ranked, and what the ratings so far suggest.
 """
 import uuid
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -19,11 +20,11 @@ from matching import (
     DEFAULT_WEIGHTS, HABIT_LABELS, apply_hard_rules, breakdown, rank_matches, score_parts,
 )
 from ratings import MIN_RATINGS, RATED_HABITS, load_ratings, save_rating, suggest_weights
+import schema
 from schema import (
     CLEANLINESS, PET_OPTIONS, REAL, SLEEP_SCHEDULES, SMOKING, SOURCE_COL, WORK_SHIFTS, ensure_schema,
 )
 
-PROFILES_PATH = "profiles1.csv"
 TOP_N = 5
 
 # The survey's questions and answer options, word for word.
@@ -43,22 +44,34 @@ st.set_page_config(page_title="Roommate Matchmaker", page_icon="🏠", layout="w
 
 
 # ---------------------------------------------------------------- data helpers
+def read_real_students():
+    """Real students (git-ignored file). Empty if nobody has been imported or saved yet."""
+    path = Path(schema.REAL_PROFILES_PATH)
+    return ensure_schema(pd.read_csv(path)) if path.exists() else ensure_schema(pd.DataFrame(columns=schema.ALL_COLUMNS))
+
+
 @st.cache_data
-def load_data():
-    return ensure_schema(pd.read_csv(PROFILES_PATH))
+def load_data(real_file_version):
+    """Sample profiles + real students. real_file_version reloads the data when that file changes."""
+    samples = ensure_schema(pd.read_csv(schema.SAMPLE_PROFILES_PATH))
+    real = read_real_students()
+    return ensure_schema(pd.concat([samples, real.astype(object)], ignore_index=True))
+
+
+def real_file_version():
+    path = Path(schema.REAL_PROFILES_PATH)
+    return str(path), (path.stat().st_mtime if path.exists() else 0)
 
 
 def save_profile(profile):
-    """Add one profile to profiles1.csv. Returns False if that nickname is already saved."""
-    existing = ensure_schema(pd.read_csv(PROFILES_PATH))
-    real = existing[existing[SOURCE_COL] == REAL]
+    """Add one profile to the real students file. Returns False if that nickname is already saved."""
+    real = read_real_students()
     if (real["user_name"].astype(str) == profile["user_name"]).any():
         return False
-    row = {c: pd.NA for c in existing.columns} | profile | {SOURCE_COL: REAL}
-    ensure_schema(pd.concat([existing, pd.DataFrame([row]).astype(object)], ignore_index=True)).to_csv(
-        PROFILES_PATH, index=False
+    row = {c: pd.NA for c in real.columns} | profile | {SOURCE_COL: REAL}
+    ensure_schema(pd.concat([real, pd.DataFrame([row]).astype(object)], ignore_index=True)).to_csv(
+        schema.REAL_PROFILES_PATH, index=False
     )
-    load_data.clear()
     return True
 
 
@@ -164,6 +177,9 @@ def show_ratings_tab(weights):
     st.button("Use these weights", on_click=use_suggested_weights, args=(suggested,), type="primary")
 
 
+everyone = load_data(real_file_version())
+has_real = bool((everyone[SOURCE_COL] == REAL).any())
+
 # ------------------------------------------------------------- left panel
 with st.sidebar:
     st.title("🏠 Roommate Matchmaker")
@@ -188,7 +204,7 @@ with st.sidebar:
             st.caption("0 = ignore it, 5 = very important. Smoking starts highest because it mattered most in the training data.")
             weights = {h: st.slider(HABIT_LABELS[h], 0, 5, int(DEFAULT_WEIGHTS[h] * 2), key=f"weight_{h}")
                        for h in WEIGHTED_HABITS}
-        real_only = st.toggle("Only real students", help="Hide the 750 sample profiles.")
+        real_only = st.toggle("Only real students", value=has_real, help="On: match only with students who took the survey. Off: include the 750 sample profiles.")
 
         st.divider()
         nickname = st.text_input("Nickname (optional)", help="Use a nickname, not your full name.")
@@ -209,7 +225,6 @@ if rated := st.session_state.pop("just_rated", None):
     st.toast(f"Thanks! Your rating for {rated} is saved.", icon="⭐")
 
 # --------------------------------------------------------------- dashboard
-everyone = load_data()
 
 if not st.session_state.get("searched"):
     st.title("Find a roommate you'd live well with")

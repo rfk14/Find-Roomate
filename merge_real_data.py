@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-merge_real_data.py - fold the exported Jotform survey into profiles1.csv.
+merge_real_data.py - add the exported Jotform survey to real_students.csv.
 
     python merge_real_data.py --input Student_Roommate_Compatibility.csv --dry-run
     python merge_real_data.py --input Student_Roommate_Compatibility.csv
@@ -13,7 +13,10 @@ What it does
   3. Replaces the typed name with a pseudonym (keyed hash with a secret, random
      salt kept in .pseudonym_salt, which is never committed). Names are never written.
   4. Tags rows Source = "Real Student" and appends only people not already in the file,
-     so re-running on a bigger export is safe.
+     so re-running on a bigger export is safe. If someone answered more than once,
+     their newest answers are kept, and a note lists names whose answers differ.
+  5. Writes to real_students.csv, which is git-ignored. profiles1.csv keeps only
+     the 750 sample profiles.
 
 Rows missing a required answer are listed and skipped. A blank past-roommate
 score or habits cell is fine (those questions are optional).
@@ -28,7 +31,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from schema import ALL_COLUMNS, PAST_HABITS, REAL, SOURCE_COL, ensure_schema
+from schema import ALL_COLUMNS, PAST_HABITS, REAL, REAL_PROFILES_PATH, SOURCE_COL, ensure_schema
 
 SALT_PATH = Path(".pseudonym_salt")
 
@@ -185,7 +188,23 @@ def pseudonym(person_key, salt):
 
 
 def load_profiles(path):
+    if not Path(path).exists():
+        return ensure_schema(pd.DataFrame(columns=ALL_COLUMNS))
     return ensure_schema(pd.read_csv(path))
+
+
+def oldest_first(survey):
+    """Put submissions oldest first, so "keep the last answer" keeps the newest.
+
+    Jotform exports newest first. Rows keep their original numbers for messages.
+    """
+    date_col = next((c for c in survey.columns if "submission date" in str(c).lower()), None)
+    if date_col is None:
+        return survey
+    dates = pd.to_datetime(survey[date_col], errors="coerce", format="mixed")
+    if dates.notna().any() and dates.dropna().iloc[0] > dates.dropna().iloc[-1]:
+        survey, dates = survey.iloc[::-1], dates.iloc[::-1]
+    return survey.loc[dates.sort_values(kind="stable", na_position="first").index]
 
 
 def convert(survey, salt):
@@ -200,6 +219,7 @@ def convert(survey, salt):
     get = lambda rec, field: rec[cols[field]] if field in cols else None  # noqa: E731
 
     rows, rejected, warnings = [], [], []
+    seen = {}  # person_key -> (row number, answers) of their earlier submission
     for i, rec in survey.iterrows():
         row_no = i + 2  # spreadsheet row (header is row 1)
         habits, bad = {}, []
@@ -225,6 +245,12 @@ def convert(survey, salt):
         else:
             person_key = "row:" + secrets.token_hex(8)
             warnings.append((row_no, "no name or ID, so this row cannot be de-duplicated on re-runs"))
+
+        answers = (habits, _clean(get(rec, "gender")))
+        if person_key in seen and seen[person_key][1] != answers:
+            warnings.append((row_no, f"same name as row {seen[person_key][0]} but different answers; "
+                                     "the newer one is kept (check it is the same person)"))
+        seen[person_key] = (row_no, answers)
 
         row = {c: pd.NA for c in ALL_COLUMNS}
         row.update(habits)
@@ -252,13 +278,13 @@ def merge(profiles, new_rows):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", default="jotform_responses.csv", help="survey CSV exported from Jotform")
-    ap.add_argument("--profiles", default="profiles1.csv")
+    ap.add_argument("--profiles", default=REAL_PROFILES_PATH, help="where real students are kept (git-ignored)")
     ap.add_argument("--dry-run", action="store_true", help="report only, do not write")
     args = ap.parse_args(argv)
 
     if not Path(args.input).exists():
         sys.exit(f"Survey file not found: {args.input}\nPass the export with --input <file.csv>.")
-    survey = pd.read_csv(args.input, encoding="utf-8-sig", dtype=str)
+    survey = oldest_first(pd.read_csv(args.input, encoding="utf-8-sig", dtype=str))
     profiles = load_profiles(args.profiles)
     new_rows, rejected, warnings = convert(survey, load_salt())
     merged, fresh, in_file_dupes, already = merge(profiles, new_rows)

@@ -12,3 +12,5 @@ Student_Roommate_Compatibility*.csv
 
 # ratings from the app are real student data
 match_ratings.csv
+# real students: survey import and profiles saved in the app
+real_students.csv

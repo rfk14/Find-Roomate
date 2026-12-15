@@ -14,6 +14,12 @@ import pandas as pd
 
 SOURCE_COL, REAL, BENCH = "Source", "Real Student", "Benchmark"
 
+# profiles1.csv holds only the 750 sample profiles and is in git.
+# Real students (survey import and people who save in the app) go to this file,
+# which is git-ignored because it is real people's answers.
+SAMPLE_PROFILES_PATH = "profiles1.csv"
+REAL_PROFILES_PATH = "real_students.csv"
+
 # Original 15 benchmark columns, then the columns the real survey adds.
 BASE_COLUMNS = [
     "user_name", "work_shift", "profession", "personality", "cleanliness", "bedtime",

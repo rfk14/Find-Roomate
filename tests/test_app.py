@@ -1,18 +1,30 @@
 """Runs the real app.py with the sample profiles, like a person clicking through it."""
 from pathlib import Path
 
+import pandas as pd
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import ratings
+import schema
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
 
 @pytest.fixture
 def app(tmp_path, monkeypatch):
-    monkeypatch.setattr(ratings, "RATINGS_PATH", tmp_path / "match_ratings.csv")  # never touch the real file
+    # never touch the real ratings or real students files
+    monkeypatch.setattr(ratings, "RATINGS_PATH", tmp_path / "match_ratings.csv")
+    monkeypatch.setattr(schema, "REAL_PROFILES_PATH", str(tmp_path / "real_students.csv"))
+    st.cache_data.clear()
     return AppTest.from_file(APP, default_timeout=60).run()
+
+
+def made_up_student(name, gender, **answers):
+    base = {"work_shift": "Morning", "sleep_schedule": "Early Bird", "cleanliness": "Organised",
+            "noise_preference": "Quiet", "smoking": "No", "pets": "Pet-Friendly"}
+    return {"user_name": name, "gender": gender, "Source": schema.REAL} | base | answers
 
 
 def test_start_screen_shows_profile_counts(app):
@@ -54,3 +66,22 @@ def test_use_these_weights_moves_the_sliders(app):
     assert not app.exception
     sliders = {s.key: s.value for s in app.slider}
     assert sliders["weight_smoking"] == 3 and sliders["weight_cleanliness"] == 0
+
+
+def test_real_students_are_matched_and_gender_works(tmp_path, monkeypatch):
+    real = tmp_path / "real_students.csv"
+    pd.DataFrame([made_up_student("Student-aaaa", "Male"), made_up_student("Student-bbbb", "Female"),
+                  made_up_student("Student-cccc", "Female", smoking="Yes")]).to_csv(real, index=False)
+    monkeypatch.setattr(ratings, "RATINGS_PATH", tmp_path / "match_ratings.csv")
+    monkeypatch.setattr(schema, "REAL_PROFILES_PATH", str(real))
+    st.cache_data.clear()
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    assert {m.label: m.value for m in app.metric}["Real students"] == "3"
+    assert app.toggle[0].value  # "Only real students" starts on once real students exist
+    next(b for b in app.get("button_group") if b.key == "gender").set_value("Female")
+    next(b for b in app.get("button_group") if b.key == "deal_breakers").set_value(["work_shift", "gender"])
+    app.button[0].click().run()
+    assert not app.exception
+    assert {m.label: m.value for m in app.metric}["Pass your deal-breakers"] == "2"
+    names = [md.value for md in app.markdown if md.value.startswith("#### ")]
+    assert names[0] == "#### 1. Student-bbbb"  # same answers, so the best match

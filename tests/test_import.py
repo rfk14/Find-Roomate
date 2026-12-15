@@ -72,3 +72,32 @@ def test_missing_required_answer_is_rejected(survey):
     survey.loc[0, "Do you smoke?"] = None
     _, rejected, _ = m.convert(survey, SALT)
     assert [r for r, _ in rejected] == [2]
+
+
+def test_newest_answer_wins_and_changed_answers_are_flagged():
+    survey = pd.DataFrame({  # Jotform order: newest first
+        "Submission Date": ["Dec 15, 2026", "Dec 14, 2026", "Dec 13, 2026"],
+        "Name": ["Sam", "Kim", "Sam"],
+        "What is your typical work or study shift?": ["Night", "Morning", "Morning"],
+        "What is your sleep schedule?": ["Night Owl"] * 3,
+        "How would you describe your cleanliness level?": ["Both"] * 3,
+        "What is your preferred noise level at home?": ["Quiet"] * 3,
+        "Do you smoke?": ["No"] * 3,
+        "Are you okay living with pets?": ["Pet-Friendly"] * 3,
+    })
+    rows, _, warnings = m.convert(m.oldest_first(survey), SALT)
+    assert [why for _, why in warnings] == ["same name as row 4 but different answers; "
+                                            "the newer one is kept (check it is the same person)"]
+    merged, fresh, dupes, _ = m.merge(m.load_profiles("missing-file.csv"), rows)
+    assert dupes == 1 and len(fresh) == 2
+    assert sorted(fresh["work_shift"]) == ["Morning", "Night"]  # Sam's newer answer (Night) kept
+
+
+def test_identical_repeat_is_not_flagged():
+    row = {"Name": "Ana", "What is your typical work or study shift?": "Night",
+           "What is your sleep schedule?": "Night Owl", "How would you describe your cleanliness level?": "Both",
+           "What is your preferred noise level at home?": "Quiet", "Do you smoke?": "No",
+           "Are you okay living with pets?": "Pet-Friendly"}
+    rows, _, warnings = m.convert(pd.DataFrame([row, row]), SALT)
+    assert warnings == []
+    assert m.merge(m.load_profiles("missing-file.csv"), rows)[2] == 1  # counted as a repeat
