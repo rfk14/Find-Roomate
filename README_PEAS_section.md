@@ -27,8 +27,8 @@ Students who share a room are often paired by chance or by first-come, first-ser
 
 | Measure | Target | Result |
 |---|---|---|
-| Precision@5 on 267 held-out rated pairs (`evaluate.py`) | Better than random order | 0.79 (weighted), 0.80 (cosine), random 0.35 |
-| NDCG@5 on the same pairs | Better than random order | 0.95 (weighted), 0.96 (cosine), random 0.77 |
+| Precision@5 on 267 held-out rated pairs (`evaluate.py`) | Better than random order | 0.80 (weighted), 0.82 (cosine), random 0.35 |
+| NDCG@5 on the same pairs | Better than random order | 0.96 (weighted), 0.96 (cosine), random 0.77 |
 | Deal-breaker violations in any output | 0 | 0 (it is a filter, checked by the tests) |
 | Response time for one query (825 profiles) | Under 1 second | About 0.01 s (weighted), 0.03 s (cosine) |
 | Every recommendation includes reasons | 100% | 100% (every card shows Same / Close / Different and "Why X%?") |

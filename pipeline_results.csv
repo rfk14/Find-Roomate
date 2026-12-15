@@ -1,0 +1,6 @@
+stage,candidate,weighted P@5,weighted NDCG@5,weighted r,cosine P@5,cosine NDCG@5
+validation (mean of folds),equal,0.8123,0.9551,0.8067,0.8084,0.9548
+validation (mean of folds),learned,0.8108,0.955,0.8114,0.8085,0.955
+validation (mean of folds),first version,0.8063,0.9537,0.8086,0.8048,0.9542
+validation (mean of folds),survey rule,0.7939,0.9476,0.7573,0.8019,0.9525
+test,equal,0.8042,0.9555,0.8139,0.8156,0.9566

@@ -36,5 +36,5 @@
 ## 4. Rated pairs (testing only)
 - **Files:** `training_data.csv` (1,333 pairs from another dataset, not the class), split 80/20 by `data_demo.ipynb` into `train_pairs.csv` (1,066) and `blind_test_pairs.csv` (267).
 - **Columns used:** each student's cleanliness, noise tolerance, smoking and pets answers, and the pair's `compatibility_score` (0-100). The other columns (names, budgets, bios) are not used.
-- **Use:** the benchmark in the notebook and the Precision@5 / NDCG@5 evaluation in `evaluate.py`. Nothing is trained on them for the app.
+- **Use:** `train_pairs.csv` trains and validates the habit weights (`pipeline.py`, 5-fold cross-validation); `blind_test_pairs.csv` is the final test (`evaluate.py`, the notebook's benchmark). The test pairs are never used for training or choosing.
 

@@ -10,7 +10,8 @@ cd Find-Roomate
 pip install -r requirements.txt
 
 streamlit run app.py          # the app
-python evaluate.py            # Precision@5 and NDCG@5 for both methods
+python pipeline.py            # training, 5-fold validation and the final test, in one run
+python evaluate.py            # Precision@5 and NDCG@5 for both methods on the test pairs
 pytest                        # the tests
 ```
 
@@ -21,11 +22,11 @@ To open the notebook, use VS Code, or `pip install jupyterlab` and then `jupyter
 - **Deal-breakers:** Work shift must match by default. You can also tap gender, cleanliness, noise, smoking or pets to make them must-match, or untap work shift. Anyone with a different answer is hidden, not just scored low. The sample profiles have no gender, so the Gender deal-breaker hides all of them; the app says so when that happens.
 - **Habit scoring:** Sleep schedule, cleanliness, noise, smoking and pets each become a number from 0 to 1, and the closer two people are, the higher the score. You choose how much each habit matters. A habit one person didn't answer is left out of their score instead of guessed.
 - **Pets:** the survey asks "Are you okay living with pets?" (yes or no). Same answer gets full pet points, different answer gets zero. In the sample profiles, pet owners count as pet-friendly, and "No Pets" is left out because it doesn't answer that question.
-- **Default weights:** set from the class survey (see "What the survey says" below). Cleanliness counts most (2.5), then sleep schedule (2), then noise, smoking and pets (1 each). You can move the sliders.
+- **Default weights:** every habit starts at 2 (slider 4 of 5). This was chosen by training and validation on 1,066 rated roommate pairs: weights learned from the data were no better than equal ones (see "Training, validation and test" below). You can move the sliders.
 - **Why this score:** each habit is worth part of 100 points (its share of the total weight). Under every match, "Why 82%?" shows how many of those points each habit earned; together they add up to the percent.
 - **Rate your match:** under every match you can give 1 to 5 stars for "Would you live with them?". Ratings go to `match_ratings.csv` (git-ignored): the stars, the match's profile name and how similar the two were on each habit. The person rating is only a random visit code, never a name. After 10 ratings, the Ratings tab suggests weights: a habit counts more when matching on it goes with more stars, and one click moves the sliders there.
 - **Two matching methods:** the weighted habit score above, or **cosine similarity** (k-nearest neighbours): each answer becomes a small arrow on its scale (No = 0°, Occasionally = 45°, Yes = 90°), so close answers get partial credit, and the top 5 are the closest vectors. Pick one under "Matching method".
-- **Evaluation:** `python evaluate.py` compares both methods with Precision@5 and NDCG@5 on the 267 held-out rated pairs (also shown in the app's Evaluation tab). Weighted: 0.77 and 0.95, cosine (scale encoding): 0.80 and 0.95, cosine with plain one-hot (first version): 0.68 and 0.92, random order: 0.35 and 0.77. With the survey weights the cosine is slightly but clearly ahead on this pair data, which comes from another population. See [METHODS.md](METHODS.md) for formulas, protocol and limitations.
+- **Evaluation:** `python evaluate.py` compares both methods with Precision@5 and NDCG@5 on the 267 held-out rated pairs (also shown in the app's Evaluation tab). Weighted: 0.80 and 0.96, cosine (scale encoding): 0.82 and 0.96, cosine with plain one-hot (first version): 0.73 and 0.93, random order: 0.35 and 0.77. The two main methods are a tie within noise. See [METHODS.md](METHODS.md) for formulas, protocol and limitations.
 - **No black boxes:** Everything is simple enough to explain in a sentence.
 
 ### The screen
@@ -48,22 +49,55 @@ Saved answers go to `real_students.csv` and ratings to `match_ratings.csv`, next
 | Raw habit similarity | 10.52 | 0.814 |
 | Raw similarity + linear fit (`0.66 × raw + 25.35`) | 8.43 | 0.814 |
 
-That linear fit was learned on another dataset, so it is not used to rescale the app's scores. Smoking was the habit most linked to a good pairing in that data (r = 0.56, the others 0.39 to 0.49), but the app's default weights come from the class survey below, because that is the app's real population.
+That linear fit was learned on another dataset, so it is not used to rescale the app's scores. Smoking was the habit most linked to a good pairing in that data (r = 0.56, the others 0.39 to 0.49).
+
+## Training, validation and test
+
+`python pipeline.py` runs the whole protocol on the 1,333 rated pairs in about two seconds and saves `pipeline_results.csv`.
+
+| Part | Pairs | Used for |
+|---|---|---|
+| Training + validation | 1,066 (`train_pairs.csv`) | learning weights and choosing between weight sets |
+| Test | 267 (`blind_test_pairs.csv`) | one final check, nothing is tuned on it |
+
+1. **Training.** `train_weights.py` learns how many compatibility points a perfect match on each habit is worth: `score = base + points × similarity` per habit, with no habit allowed to count against a match (non-negative least squares). On the 1,066 pairs: smoking 19.4, noise 18.4, cleanliness 15.6, pets 14.3 points (base 24.2), which as slider weights is smoking and noise 2.5, cleanliness and pets 2.
+2. **Validation.** 5-fold cross-validation: the 1,066 pairs are split into 5 parts; each part in turn is the validation set while the weights are learned on the other 4. Four weight sets are compared on every fold with Precision@5 and NDCG@5.
+3. **Choice.** The one-standard-error rule: among the weight sets within one standard error of the best validation score, take the simplest. A more complex model must win by more than the noise.
+4. **Test.** The chosen weights are scored once on the 267 held-out pairs.
+
+Validation, mean of the 5 folds (weighted method):
+
+| Weight set (cleanliness / noise / smoking / pets) | Precision@5 | NDCG@5 | Correlation (r) |
+|---|---|---|---|
+| **Equal (1 / 1 / 1 / 1)** | **0.814** | **0.956** | 0.807 |
+| Learned (2 / 2.5 / 2.5 / 2) | 0.812 | 0.955 | 0.811 |
+| First version (1 / 1 / 1.5 / 1) | 0.808 | 0.954 | 0.809 |
+| Survey rule (2.5 / 1 / 1 / 1) | 0.795 | 0.948 | 0.757 |
+
+Equal and learned weights are a tie (the folds vary by about ±0.004), so the rule picks **equal weights**, the simplest. The learning step was still useful: it showed that the four habits matter about the same, and it ruled out the survey rule, which is clearly worse. Every fold learned the same weights, so the training is stable.
+
+Test on the 267 held-out pairs (equal weights): weighted score Precision@5 0.804, NDCG@5 0.955, r 0.814; cosine Precision@5 0.816, NDCG@5 0.957, r 0.838. Close to validation, so the model did not overfit.
 
 ## What the survey says
 
-The class survey had 78 rows by Dec 15, 2026. After repeat answers were removed, **75 people** are left (`real_students.csv`): 53 male and 22 female. 69 of them rated a current or recent roommate from 1 to 10 and ticked which habits that roommate had.
+The class survey had 78 rows by Dec 15, 2026. After repeat answers were removed, **75 people** are left (`real_students.csv`): 53 male and 22 female. 69 of them rated a current or recent roommate from 1 to 10 and ticked which habits that roommate had. `python survey_weights.py` rebuilds this table:
 
-| Roommate had | Average score with it | Without it | Gain | Weight |
+| Roommate had | Average score with it | Without it | Gain | p |
 |---|---|---|---|---|
-| Clean / Organised | 7.58 (31 people) | 6.13 (38) | +1.45 | **2.5** |
-| Same sleep schedule | 7.20 (35) | 6.35 (34) | +0.85 | **2** |
-| Quiet | 6.71 (28) | 6.83 (41) | -0.11 | 1 |
-| Non-smoker | 5.52 (21) | 7.33 (48) | -1.81 | 1 |
+| Clean / Organised | 7.58 (31 people) | 6.13 (38) | +1.45 | **0.025** |
+| Same sleep schedule | 7.20 (35) | 6.35 (34) | +0.85 | 0.19 |
+| Quiet | 6.71 (28) | 6.83 (41) | -0.11 | 0.90 |
+| Non-smoker | 5.52 (21) | 7.33 (48) | -1.81 | **0.011** |
 
-The rule: **weight = 1 + gain, rounded to the nearest 0.5**, and a gain below zero counts as zero. Pets wasn't asked about, so it stays at 1. Run `python survey_weights.py` to rebuild this table from `real_students.csv`.
+p is a permutation test: how often randomly shuffling who had the habit gives a gain at least that large. Below 0.05 means it's unlikely to be chance.
 
-Smoking used to have the highest weight (1.5), taken from the pair data above. In the class survey, people whose roommate was a non-smoker gave lower scores, which we can't explain with this little data, and it would make no sense to reward smoking. So smoking keeps the base weight of 1.
+How we use it:
+
+- **Cleanliness:** the survey clearly backs it (p = 0.025). It keeps a full weight, like the other habits.
+- **Sleep schedule:** the survey is the only data we have on it. It hints that a shared schedule helps but the hint could be chance (p = 0.19), so it gets the same weight as the others: counted, not boosted.
+- **Smoking:** students whose roommate was a non-smoker gave *lower* scores. That goes against common sense and against the 1,066 rated pairs, and with 21 people it is more likely a quirk of this group (for example, who ends up rooming with whom) than a real effect. Rewarding smoking would make no sense, so smoking keeps a full weight.
+
+An earlier version set the weights straight from this table (1 + gain: cleanliness 2.5, sleep 2, the rest 1). In validation it was clearly the worst weight set (above), which is why the weights now come from the pipeline.
 
 Limits: the group is small and mostly male, the scores describe past roommates (not matches made by this app), and a difference in averages doesn't prove the habit caused it. The next check is to send people their top 3 matches and ask "Would you live with this person? 1 to 5"; the app's star ratings do that.
 
@@ -102,13 +136,15 @@ The tests click through the app, check both scoring methods and the evaluation, 
 | `.streamlit/config.toml` | The app's colors, font, and light/dark themes |
 | `schema.py` | Column names and answer labels shared by the app, scoring and import |
 | `merge_real_data.py` | Adds survey answers to `real_students.csv` as codes, without names |
-| `survey_weights.py` | Works out the default weights from the survey answers |
+| `pipeline.py` | Training, 5-fold validation and the final test in one run; writes `pipeline_results.csv` |
+| `train_weights.py` | The training step: learns habit weights from the 1,066 training pairs |
+| `survey_weights.py` | What the class survey says about each habit, with p-values |
 | `real_students.csv` | The real survey answers, one code per student |
 | `data_demo.ipynb` | One example match with the app's code, the benchmark on `training_data.csv`, and charts |
 | `profiles1.csv` | The 750 sample profiles |
 | `training_data.csv` | 1,333 rated pairs (another dataset) for the benchmark |
 | `train_pairs.csv`, `blind_test_pairs.csv` | The notebook's 80/20 split of those pairs; `evaluate.py` uses the 267 held-out ones |
-| `benchmark_results.csv`, `evaluation_results.csv`, `feature_correlation.png` | Saved results from the notebook and `evaluate.py` |
+| `benchmark_results.csv`, `evaluation_results.csv`, `pipeline_results.csv`, `feature_correlation.png` | Saved results from the notebook and `evaluate.py` |
 | `README_PEAS_section.md`, `dataCard.md` | Report sections: problem, PEAS, architecture, and the data card |
 | `tests/` | pytest tests; the survey fixture uses made-up names |
 

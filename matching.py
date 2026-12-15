@@ -43,15 +43,16 @@ DEFAULT_DEAL_BREAKERS = ["work_shift"]
 
 # ---- Tier 2: scored habits ----
 SOFT_HABITS = ["sleep_schedule", "sleep_type", "cleanliness", "noise_preference", "smoking", "pets"]
-# From the student survey (run survey_weights.py): weight = 1 + how much higher
-# past-roommate scores were when the roommate had that habit, rounded to the nearest 0.5.
+# Chosen by pipeline.py (training, 5-fold validation, test on 1,333 rated pairs):
+# weights learned from the pairs did no better on validation than counting every
+# habit the same, so the simpler choice wins: every habit starts at 2 (slider 4 of 5).
 DEFAULT_WEIGHTS = {
-    "cleanliness": 2.5,       # +1.45 points
-    "sleep_schedule": 2.0,    # +0.85 points
-    "noise_preference": 1.0,  # -0.11, no gain
-    "smoking": 1.0,           # -1.81, no gain (see README)
-    "pets": 1.0,              # not asked in the survey
-    "sleep_type": 0.5,        # benchmark-only answer
+    "cleanliness": 2.0,
+    "noise_preference": 2.0,
+    "smoking": 2.0,
+    "pets": 2.0,
+    "sleep_schedule": 2.0,    # not in the pairs; the class survey hints it helps (p = 0.19), so the same as the rest
+    "sleep_type": 1.0,        # only the sample profiles have it: half weight
 }
 HABIT_LABELS = {
     "work_shift": "Work shift",
@@ -166,8 +167,8 @@ def score_parts(row, weights=None, method="weighted"):
     Only habits both people answered count. Each one can give up to its share of
     the total weight, so the possible points add up to 100 and the earned points
     add up to the row's Match_Score.
-    Example: with the five survey habits, cleanliness has weight 2.5 out of 7.5,
-    so it is worth 33.3 points; "Organised" vs "Both" (similarity 0.5) earns 16.7.
+    Example: with the five survey habits at weight 2 each (total 10), smoking is
+    worth 20 points; "No" vs "Occasionally" (similarity 0.5) earns 10 of them.
     With method="cosine" a habit earns cos(90° x distance) of its points:
     all for the same answer, 71% for one step apart on a 3-point scale.
     """

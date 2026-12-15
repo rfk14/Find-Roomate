@@ -1,7 +1,6 @@
 import pandas as pd
 
-from matching import DEFAULT_WEIGHTS
-from survey_weights import load_people, score_gains, weights_from_gains
+from survey_weights import score_gains, weights_from_gains
 
 
 def people(rows):
@@ -21,7 +20,8 @@ def test_weight_is_one_plus_the_gain_rounded_to_a_half():
     assert w["pets"] == 1.0                                    # not asked
 
 
-def test_default_weights_match_the_survey_in_real_students():
-    w = weights_from_gains(score_gains(load_people()))
-    assert {h: DEFAULT_WEIGHTS[h] for h in w} == w
-    assert max(w, key=w.get) == "cleanliness"
+def test_p_value_is_small_only_for_a_real_difference():
+    clear = people([(9, "Clean / Organised")] * 20 + [(3, "")] * 20)
+    noise = people([(s, "Clean / Organised" if (i // 4) % 2 else "") for i, s in enumerate([5, 6, 7, 8] * 10)])  # same scores in both groups
+    assert score_gains(clear).set_index("habit").loc["cleanliness", "p"] < 0.01
+    assert score_gains(noise).set_index("habit").loc["cleanliness", "p"] > 0.2

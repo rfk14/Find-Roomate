@@ -226,8 +226,8 @@ def show_evaluation_tab():
                                                      help="1.0 = the top 5 are in the best possible order."),
         },
     )
-    st.caption("Higher is better. With the class-survey weights, the scaled cosine is slightly ahead on these "
-               "pairs, which come from another population. Run `python evaluate.py` for the same numbers; "
+    st.caption("Higher is better. With 267 test pairs, differences of about 0.01 are within noise, so the "
+               "weighted score and the scaled cosine are a tie here. Run `python evaluate.py` for the same numbers; "
                "method details are in METHODS.md.")
     by_ratings = evaluate.evaluate_ratings(load_ratings())
     if by_ratings is not None:
@@ -262,8 +262,8 @@ with st.sidebar:
             help="People with a different answer on these are hidden, not just scored lower.",
         )
         with st.expander("How much each habit counts"):
-            st.caption("0 = ignore it, 5 = very important. Cleanliness starts highest because, in the student survey, "
-                       "clean roommates got the best scores. See the README.")
+            st.caption("0 = ignore it, 5 = very important. Every habit starts at 4: training and validation on "
+                       "1,066 rated roommate pairs found no gain from weighting them differently. See the README.")
             weights = {h: st.slider(HABIT_LABELS[h], 0, 5, int(DEFAULT_WEIGHTS[h] * 2), key=f"weight_{h}")
                        for h in WEIGHTED_HABITS}
         real_only = st.toggle("Only real students", value=has_real, help="On: match only with students who took the survey. Off: include the 750 sample profiles.")

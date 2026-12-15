@@ -23,7 +23,7 @@ COLUMNS = ["rated_at", "session", "match_name", "match_score", "stars"] + [
     f"sim_{h}" for h in RATED_HABITS
 ]
 MIN_RATINGS = 10  # fewer than this is too little to learn from
-TOP_WEIGHT = max(DEFAULT_WEIGHTS.values())  # the strongest habit gets the top default weight (cleanliness, 2.5)
+TOP_WEIGHT = 2.5  # the strongest habit gets the top of the sliders (slider 5 = weight 2.5)
 
 
 def save_rating(match_row, stars, session, path=None):

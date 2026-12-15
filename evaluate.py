@@ -94,16 +94,19 @@ def ndcg_at_k(gains_in_ranked_order, k=K):
 
 
 def ranked(scores, rng):
-    """Positions sorted best-first, with ties broken at random."""
-    return np.lexsort((rng.random(len(scores)), -np.asarray(scores)))
+    """Positions sorted best-first, with ties broken at random.
+
+    Scores are rounded to 9 decimals first, so two scores that are equal on paper
+    but differ by floating-point noise (1e-16) count as a tie."""
+    return np.lexsort((rng.random(len(scores)), -np.round(np.asarray(scores, dtype=float), 9)))
 
 
 # ------------------------------------------------------------------ evaluations
-def evaluate_pairs(pairs=None, n_lists=N_LISTS, list_size=LIST_SIZE, k=K, seed=SEED):
+def evaluate_pairs(pairs=None, n_lists=N_LISTS, list_size=LIST_SIZE, k=K, seed=SEED, weights=None):
     """Average Precision@k and NDCG@k of each method over random candidate lists."""
     if pairs is None:
         pairs = pd.read_csv(PAIRS_PATH)
-    scored = score_pairs(pairs)
+    scored = score_pairs(pairs, weights or WEIGHTS)
     truth = scored["compatibility_score"].to_numpy(dtype=float)
     rng = np.random.default_rng(seed)
     results = {m: {"p": [], "n": []} for m in METHOD_NAMES}
