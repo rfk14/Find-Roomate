@@ -14,11 +14,23 @@ matching.py - the whole matching idea in one small, explainable file.
 5. score_parts() splits that score into points per habit, so the app can
    show where the percent comes from.
 
+Second method, a content-based recommender (cosine similarity, k-NN):
+6. One-hot encoding: each answer becomes a block of 0s with a single 1
+   (e.g. smoking No / Occasionally / Yes -> [1,0,0], [0,1,0], [0,0,1]).
+   Each block is multiplied by sqrt(weight) so the weights still count.
+7. Cosine similarity of the two vectors: (u . v) / (|u| |v|), 0-1.
+   With one-hot blocks this equals the weighted share of identical answers,
+   so "Occasionally" vs "No" counts as different, not half the same.
+8. The k nearest neighbours (highest cosine) are your top k matches.
+
 The score shown in the app is this raw similarity. No calibration is applied.
 """
+import numpy as np
 import pandas as pd
 
 from schema import ENCODINGS
+
+METHODS = {"weighted": "Weighted habit score", "cosine": "Cosine similarity (k-NN)"}
 
 # ---- Tier 1: hard rules ----
 HARD_RULES = ["work_shift"]
@@ -134,7 +146,7 @@ def breakdown(row, user):
     return lines
 
 
-def score_parts(row, weights=None):
+def score_parts(row, weights=None, method="weighted"):
     """Where the percent comes from: (label, points earned, points possible) per habit.
 
     Only habits both people answered count. Each one can give up to its share of
@@ -142,6 +154,8 @@ def score_parts(row, weights=None):
     add up to the row's Match_Score.
     Example: smoking has weight 1.5 out of a total of 6, so it is worth 25 points;
     "No" vs "Occasionally" (similarity 0.5) earns 12.5 of them.
+    With method="cosine" a habit earns all its points only for the identical
+    answer, because that is what the cosine of one-hot vectors measures.
     """
     weights = resolve_weights(weights)
     sims = {}
@@ -155,5 +169,62 @@ def score_parts(row, weights=None):
     parts = []
     for habit, sim in sims.items():
         possible = 100.0 * weights[habit] / total
-        parts.append((HABIT_LABELS[habit], possible * sim, possible))
+        earned = possible * (1.0 if sim == 1.0 else 0.0) if method == "cosine" else possible * sim
+        parts.append((HABIT_LABELS[habit], earned, possible))
     return parts
+
+
+# ------------------------------------------------- method 2: cosine similarity
+def one_hot(codes, categories, weights):
+    """Concatenate one one-hot block per habit, scaled by sqrt(weight).
+
+    codes: habit -> encoded answer (from ENCODINGS); categories: habit -> list of
+    possible encoded answers. Returns a 1-D numpy vector.
+    """
+    blocks = []
+    for habit, options in categories.items():
+        block = np.zeros(len(options))
+        block[options.index(codes[habit])] = 1.0
+        blocks.append(block * np.sqrt(weights[habit]))
+    return np.concatenate(blocks)
+
+
+def cosine_similarity(codes_a, codes_b, weights):
+    """Cosine similarity (0-1) of two people's one-hot answer vectors, or None.
+
+    Only habits both people answered (and with weight > 0) go into the vectors,
+    the same "leave it out, don't guess" rule as the weighted score.
+    """
+    shared = [h for h in codes_a if codes_a[h] is not None and codes_b.get(h) is not None and weights.get(h, 0) > 0]
+    if not shared:
+        return None
+    # Only the answers that occur here get a slot: any other answer would be 0 in
+    # both vectors and change nothing.
+    categories = {h: sorted({codes_a[h], codes_b[h]}) for h in shared}
+    u = one_hot(codes_a, categories, weights)
+    v = one_hot(codes_b, categories, weights)
+    return float(u @ v / (np.linalg.norm(u) * np.linalg.norm(v)))
+
+
+def rank_by_cosine(pool, user, weights=None):
+    """Like rank_matches, but Match_Score is 100 x cosine similarity (k-NN ranking).
+
+    Keeps the sim_<habit> columns from rank_matches so the app can still show
+    Same / Close / Different and save ratings.
+    """
+    weights = resolve_weights(weights)
+    out = rank_matches(pool, user, weights)
+    mine = {h: encode(h, user.get(h)) for h in SOFT_HABITS}
+
+    def score(row):
+        theirs = {h: encode(h, row[h]) for h in SOFT_HABITS}
+        cos = cosine_similarity(mine, theirs, weights)
+        return 0.0 if cos is None else 100.0 * cos
+
+    out["Match_Score"] = out.apply(score, axis=1) if len(out) else pd.Series(dtype=float)
+    return out.sort_values(["Match_Score", "habits_compared"], ascending=False, kind="stable")
+
+
+def rank(pool, user, weights=None, method="weighted"):
+    """Rank candidates with either method ("weighted" or "cosine")."""
+    return rank_by_cosine(pool, user, weights) if method == "cosine" else rank_matches(pool, user, weights)

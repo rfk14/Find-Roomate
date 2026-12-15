@@ -9,6 +9,8 @@ Dashboard (right):
 2. Your top 5 matches. Each shows its percent, what is the same or different,
    the points each question gave ("Why 82%?"), and 1-5 stars to rate the match.
 3. A table of everyone, ranked, and what the ratings so far suggest.
+4. Evaluation: how well each matching method (weighted score or cosine
+   similarity) ranks good roommates first, measured on rated pairs.
 """
 import uuid
 from pathlib import Path
@@ -16,9 +18,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from matching import (
-    DEFAULT_WEIGHTS, HABIT_LABELS, apply_hard_rules, breakdown, rank_matches, score_parts,
-)
+import evaluate
+from matching import DEFAULT_WEIGHTS, HABIT_LABELS, METHODS, apply_hard_rules, breakdown, rank, score_parts
 from ratings import MIN_RATINGS, RATED_HABITS, load_ratings, save_rating, suggest_weights
 import schema
 from schema import (
@@ -126,13 +127,13 @@ def reason(rows):
     return " ".join(f"**{word}:** {', '.join(groups[word])}." for word in ["Same", "Close", "Different"] if word in groups)
 
 
-def show_match(rank, row, me, weights):
+def show_match(position, row, me, weights, method):
     score = row["Match_Score"]
     rows = answer_rows(row, me)
     with st.container(border=True):
         with st.container(horizontal=True, vertical_alignment="center"):
-            st.markdown(f"#### {rank}. {row['user_name']}")
-            if rank == 1:
+            st.markdown(f"#### {position}. {row['user_name']}")
+            if position == 1:
                 st.badge("Best match", icon=":material/star:", color="green")
             if row[SOURCE_COL] == REAL:
                 st.badge("Real student", icon=":material/school:", color="blue")
@@ -142,8 +143,11 @@ def show_match(rank, row, me, weights):
         st.markdown(reason(rows))
 
         with st.expander(f"Why {score:.0f}%?"):
-            st.caption("Each habit is worth part of 100 points. Same answer = all its points, different = none.")
-            for label, earned, possible in score_parts(row, weights):
+            if method == "cosine":
+                st.caption("Cosine similarity: each habit is worth part of 100 points, earned only for the identical answer.")
+            else:
+                st.caption("Each habit is worth part of 100 points. Same answer = all its points, close = some, different = none.")
+            for label, earned, possible in score_parts(row, weights, method):
                 st.progress(earned / possible, text=f"{label}: {earned:.0f} of {possible:.0f} points")
             st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
@@ -180,6 +184,36 @@ def show_ratings_tab(weights):
 everyone = load_data(real_file_version())
 has_real = bool((everyone[SOURCE_COL] == REAL).any())
 
+@st.cache_data
+def pair_evaluation():
+    return evaluate.evaluate_pairs()
+
+
+def show_evaluation_tab():
+    st.markdown("#### Which method ranks good roommates first?")
+    st.write(
+        f"Tested on {evaluate.N_LISTS:,} random lists of {evaluate.LIST_SIZE} candidates drawn from 267 held-out "
+        f"rated pairs. A good match is a pair rated {evaluate.GOOD_MATCH} or more out of 100."
+    )
+    table = pair_evaluation()
+    st.dataframe(
+        table, hide_index=True, width="stretch",
+        column_config={
+            "Precision@5": st.column_config.ProgressColumn("Precision@5", min_value=0, max_value=1, format="%.2f",
+                                                          help="Share of the top 5 that are good matches."),
+            "NDCG@5": st.column_config.ProgressColumn("NDCG@5", min_value=0, max_value=1, format="%.2f",
+                                                     help="1.0 = the top 5 are in the best possible order."),
+        },
+    )
+    best = table.iloc[table["NDCG@5"].idxmax()]["Method"]
+    st.caption(f"Higher is better. Best here: {best}. Run `python evaluate.py` for the same numbers. "
+               "Method details are in METHODS.md.")
+    by_ratings = evaluate.evaluate_ratings(load_ratings())
+    if by_ratings is not None:
+        st.markdown("#### On your students' star ratings")
+        st.dataframe(by_ratings.round(3), hide_index=True, width="stretch")
+
+
 # ------------------------------------------------------------- left panel
 with st.sidebar:
     st.title("🏠 Roommate Matchmaker")
@@ -191,6 +225,12 @@ with st.sidebar:
         }
 
         st.divider()
+        method = st.segmented_control(
+            "Matching method", list(METHODS), default="weighted", required=True, key="method",
+            format_func=METHODS.get, width="stretch",
+            help="Weighted: close answers get partial points. Cosine: compares one-hot answer vectors, "
+                 "so only identical answers count.",
+        )
         deal_breakers = st.pills(
             "Deal-breakers",
             DEAL_BREAKER_OPTIONS,
@@ -252,8 +292,8 @@ if nickname.strip():  # do not match you with your own saved profile
     pool = pool[~((pool["user_name"] == nickname.strip()) & (pool[SOURCE_COL] == REAL))]
 
 st.title("Your matches")
-if deal_breakers:
-    st.caption("Deal-breakers: " + ", ".join(HABIT_LABELS[d] for d in deal_breakers))
+st.caption(f"Method: {METHODS[method]}"
+           + (" · Deal-breakers: " + ", ".join(HABIT_LABELS[d] for d in deal_breakers) if deal_breakers else ""))
 
 if pool.empty:
     st.warning("There are no real student profiles yet. Turn off **Only real students** to see sample profiles.")
@@ -267,7 +307,7 @@ if passed.empty:
     st.warning(f"Nobody passes all your deal-breakers.{hint} Remove one on the left and search again.")
     st.stop()
 
-ranked = rank_matches(passed, me, weights)
+ranked = rank(passed, me, weights, method)
 top = ranked.head(TOP_N)
 
 kpis = st.columns(4)
@@ -276,14 +316,15 @@ kpis[1].metric("Pass your deal-breakers", len(passed), border=True)
 kpis[2].metric("Best match", f"{top['Match_Score'].iloc[0]:.0f}%", border=True)
 kpis[3].metric(f"Top {len(top)} average", f"{top['Match_Score'].mean():.0f}%", border=True)
 
-tab_top, tab_all, tab_ratings = st.tabs([
+tab_top, tab_all, tab_ratings, tab_eval = st.tabs([
     ":material/favorite: Top matches", ":material/table: Everyone", ":material/insights: Ratings",
+    ":material/science: Evaluation",
 ])
 with tab_top:
     cards = st.columns(2)
-    for rank, (_, row) in enumerate(top.iterrows(), start=1):
-        with cards[(rank - 1) % 2]:
-            show_match(rank, row, me, weights)
+    for position, (_, row) in enumerate(top.iterrows(), start=1):
+        with cards[(position - 1) % 2]:
+            show_match(position, row, me, weights, method)
 
 with tab_all:
     table = ranked[["user_name", SOURCE_COL, "Match_Score", *QUESTIONS]].copy()
@@ -295,5 +336,8 @@ with tab_all:
 
 with tab_ratings:
     show_ratings_tab(weights)
+
+with tab_eval:
+    show_evaluation_tab()
 
 st.caption("Research prototype. The 750 sample profiles are made up; real students are marked as such.")

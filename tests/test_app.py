@@ -85,3 +85,12 @@ def test_real_students_are_matched_and_gender_works(tmp_path, monkeypatch):
     assert {m.label: m.value for m in app.metric}["Pass your deal-breakers"] == "2"
     names = [md.value for md in app.markdown if md.value.startswith("#### ")]
     assert names[0] == "#### 1. Student-bbbb"  # same answers, so the best match
+
+
+def test_cosine_method_and_evaluation_tab(app):
+    next(b for b in app.get("button_group") if b.key == "method").set_value("cosine")
+    app.button[0].click().run()
+    assert not app.exception
+    assert any("Cosine similarity (k-NN)" in c.value for c in app.caption)
+    tables = [d.value for d in app.dataframe if "NDCG@5" in d.value.columns]
+    assert len(tables) == 1 and len(tables[0]) == 3

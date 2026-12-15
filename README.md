@@ -20,6 +20,8 @@ jupyter lab data_demo.ipynb   # the notebook
 - **Pets:** the survey asks "Are you okay living with pets?" (yes or no). Same answer gets full pet points, different answer gets zero. In the sample profiles, pet owners count as pet-friendly, and "No Pets" is left out because it doesn't answer that question.
 - **Why this score:** each habit is worth part of 100 points (its share of the total weight). Under every match, "Why 82%?" shows how many of those points each habit earned; together they add up to the percent.
 - **Rate your match:** under every match you can give 1 to 5 stars for "Would you live with them?". Ratings go to `match_ratings.csv` (git-ignored): the stars, the match's profile name and how similar the two were on each habit. The person rating is only a random visit code, never a name. After 10 ratings, the Ratings tab suggests weights: a habit counts more when matching on it goes with more stars, and one click moves the sliders there.
+- **Two matching methods:** the weighted habit score above, or **cosine similarity** (k-nearest neighbours): each person's answers become a one-hot vector and the top 5 are the closest vectors. Pick one under "Matching method". Cosine only counts identical answers; the weighted score also gives partial points for close ones.
+- **Evaluation:** `python evaluate.py` compares both methods with Precision@5 and NDCG@5 on the 267 held-out rated pairs (also shown in the app's Evaluation tab). Weighted: 0.79 and 0.95, cosine: 0.74 and 0.94, random order: 0.33 and 0.77. See [METHODS.md](METHODS.md) for formulas, protocol and limitations.
 - **No black boxes:** Everything is simple enough to explain in a sentence.
 
 ### The screen
@@ -67,7 +69,9 @@ pytest
 | File | What it does |
 |---|---|
 | `app.py` | The Streamlit app |
-| `matching.py` | The scoring logic, including the points per habit |
+| `matching.py` | Both scoring methods (weighted score and cosine similarity) and the points per habit |
+| `evaluate.py` | Precision@5 and NDCG@5 for both methods; writes `evaluation_results.csv` |
+| `METHODS.md` | How both methods and the evaluation work, with formulas and limitations |
 | `ratings.py` | Saves the 1-5 star ratings and suggests weights from them |
 | `.streamlit/config.toml` | The app's colors, font, and light/dark themes |
 | `schema.py` | Column names and answer labels shared by the app, scoring and import |

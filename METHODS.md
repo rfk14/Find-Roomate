@@ -1,0 +1,71 @@
+# Methods: matching roommates as a recommender system
+
+The app is a **content-based recommender**: it recommends people (items) to a student (the user) from the answers both gave, not from other users' behaviour. It has two ways to score a pair, and an offline evaluation that compares them as ranking methods.
+
+## 1. Pipeline
+
+1. **Input:** the student's answers to the survey (work shift, gender, sleep schedule, cleanliness, noise, smoking, pets).
+2. **Hard filters (deal-breakers):** candidates whose answer differs on a chosen deal-breaker (work shift by default) are removed. This is a filter, not a score.
+3. **Scoring:** every remaining candidate gets a similarity from 0 to 100 with one of the two methods below.
+4. **Ranking:** candidates are sorted by score, and the top $k = 5$ are shown with the points each habit contributed.
+5. **Feedback:** the student can rate each match from 1 to 5 stars; the ratings are stored for evaluation and for tuning weights later.
+
+Scored habits: sleep schedule, cleanliness, noise, smoking and pets. Default weights $w$: smoking 1.5, the others 1.0 (smoking had the strongest link to compatibility in `training_data.csv`, $r = 0.55$). A habit that either person left blank is left out instead of guessed.
+
+## 2. Method A: weighted habit score
+
+Each answer is mapped to a number in $[0, 1]$ that keeps its order (ordinal encoding), e.g. smoking: No = 1, Occasionally = 0.5, Yes = 0. For two people $a$ and $b$ and the set $H$ of habits both answered:
+
+$$\text{score}(a, b) = 100 \cdot \frac{\sum_{h \in H} w_h \,\bigl(1 - |a_h - b_h|\bigr)}{\sum_{h \in H} w_h}$$
+
+This is one minus a weighted Manhattan distance. Close answers earn partial points: No vs Occasionally gets half the smoking points.
+
+## 3. Method B: cosine similarity on one-hot vectors (k-NN)
+
+Each answer becomes a one-hot block, one slot per possible answer, e.g. smoking No / Occasionally / Yes = $[1,0,0]$, $[0,1,0]$, $[0,0,1]$. The blocks are multiplied by $\sqrt{w_h}$ and joined into one vector per person, $\mathbf{u}$ and $\mathbf{v}$. Then
+
+$$\cos(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u} \cdot \mathbf{v}}{\lVert \mathbf{u} \rVert \, \lVert \mathbf{v} \rVert}, \qquad \text{score} = 100 \cdot \cos(\mathbf{u}, \mathbf{v})$$
+
+The top 5 by cosine are the student's **k nearest neighbours** ($k = 5$).
+
+Because each block has exactly one 1, $\mathbf{u} \cdot \mathbf{v} = \sum_{h \in H} w_h [a_h = b_h]$ and $\lVert\mathbf{u}\rVert^2 = \lVert\mathbf{v}\rVert^2 = \sum_{h \in H} w_h$, so
+
+$$\cos(\mathbf{u}, \mathbf{v}) = \frac{\sum_{h \in H} w_h \,[a_h = b_h]}{\sum_{h \in H} w_h}$$
+
+the weighted share of identical answers. The difference from Method A: one-hot encoding throws away the order of the answers, so "Occasionally" is as far from "No" as "Yes" is.
+
+## 4. Evaluation
+
+**Data.** `blind_test_pairs.csv`: the 267 pairs held out by the notebook's 80/20 split of `training_data.csv` (1,333 rated pairs of students with their cleanliness, noise tolerance, smoking and pets answers and a compatibility score from 0 to 100). These are not the class survey students: the survey has no ratings of pairs yet. Neither method is trained on the pairs, so this is a check of the scoring rules themselves.
+
+**Protocol.** The app shows the top 5 of a candidate list. Most students appear in only one pair, so the lists are simulated: draw 20 held-out pairs at random, score them, rank them, and measure the top 5. This is repeated for 1,000 lists (seed 42) and averaged. Ties are broken at random. A random order is the baseline.
+
+**Metrics.** A pair is relevant (a "good match") if its compatibility score is 80 or more (34% of held-out pairs).
+
+$$\text{Precision@}k = \frac{\#\{\text{good matches in the top } k\}}{k}$$
+
+$$\text{DCG@}k = \sum_{i=1}^{k} \frac{g_i}{\log_2(i+1)}, \qquad \text{NDCG@}k = \frac{\text{DCG@}k}{\text{IDCG@}k}$$
+
+with gain $g_i$ = compatibility score / 100 of the pair at rank $i$, and IDCG@$k$ the DCG of the best possible order. Precision@5 asks "how many of the 5 are good"; NDCG@5 also rewards putting the best ones first (1.0 = perfect order).
+
+**Results** (`python evaluate.py`, also in the app's Evaluation tab and `evaluation_results.csv`):
+
+| Method | Precision@5 | NDCG@5 |
+|---|---|---|
+| Weighted habit score | 0.791 | 0.952 |
+| Cosine similarity (k-NN) | 0.741 | 0.938 |
+| Random order (baseline) | 0.334 | 0.767 |
+
+Both methods rank far better than chance. The weighted score is ahead on both metrics; its correlation with the true score is also higher (0.81 vs 0.66). The likely reason is the one above: these answers are ordered scales, and cosine on one-hot vectors cannot give partial credit for close answers. The app therefore keeps the weighted score as the default and offers cosine as a switch.
+
+**Star ratings.** Once the app has collected ratings, `evaluate.py` also ranks each visitor's rated matches with both methods (relevant = 4 or 5 stars, gain = stars / 5). It needs at least 6 rated matches per visitor.
+
+## 5. Assumptions and limitations
+
+- **Different population.** The rated pairs come from another dataset (other universities, four habits, more answer levels). The class survey (75 students) has no pair ratings, so the results show how the methods behave, not how they do on this class.
+- **Simulated candidate lists.** Real users rank many candidates; the evaluation builds lists from independent pairs, which is an approximation.
+- **Threshold choice.** "Good match = 80+" is a choice. Other thresholds move Precision@5 but not NDCG@5, which uses the scores directly.
+- **Hand-set weights.** Weights come from one correlation in the pair data, not from training. Learning them (e.g. regression on the star ratings) is future work.
+- **Small sample.** 267 test pairs and 75 survey students: differences of a few points may not hold on new data.
+- **Self-reported answers.** People describe their own habits, which may not match how they live.
+- **Symmetry.** Both scores are symmetric: A's match with B is B's match with A. Real compatibility may not be.
