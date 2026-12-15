@@ -85,14 +85,14 @@ fitted by non-negative least squares (`scipy.optimize.nnls`), so no habit can co
 
 | Candidate (weighted method) | Precision@5 | NDCG@5 | r |
 |---|---|---|---|
-| Equal | 0.814 | 0.956 | 0.807 |
-| Learned | 0.812 | 0.955 | 0.811 |
-| First version | 0.808 | 0.954 | 0.809 |
-| Survey rule | 0.795 | 0.948 | 0.757 |
+| Equal | 0.812 | 0.955 | 0.807 |
+| Learned | 0.811 | 0.955 | 0.811 |
+| First version | 0.806 | 0.954 | 0.809 |
+| Survey rule | 0.794 | 0.948 | 0.757 |
 
 **Model choice.** One-standard-error rule (Hastie, Tibshirani and Friedman, *The Elements of Statistical Learning*, section 7.10): among the candidates whose mean validation NDCG@5 is within one standard error of the best, take the simplest. Equal weights are the best and the simplest, so they are chosen. The learned weights were identical in all five folds, so the training is stable; they simply do not beat equal weights on this data.
 
-**Test.** The chosen weights are scored once on the 267 held-out pairs (section 4). Validation (0.814 / 0.956) and test (0.804 / 0.955) agree, so there is no sign of overfitting.
+**Test.** The chosen weights are scored once on the 267 held-out pairs (section 4). Validation (0.812 / 0.955) and test (0.804 / 0.955) agree, so there is no sign of overfitting.
 
 **Class survey.** `survey_weights.py` compares past-roommate scores (1-10, 69 students) with and without each habit, with a permutation-test p-value. Only cleanliness (+1.45, p = 0.025) and a reversed smoking effect (-1.81, p = 0.011) are unlikely to be chance; sleep schedule (+0.85, p = 0.19) is not significant, so it gets the same weight as the other habits. The survey-only rule was the worst candidate in validation.
 

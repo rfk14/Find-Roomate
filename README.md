@@ -69,12 +69,12 @@ Validation, mean of the 5 folds (weighted method):
 
 | Weight set (cleanliness / noise / smoking / pets) | Precision@5 | NDCG@5 | Correlation (r) |
 |---|---|---|---|
-| **Equal (1 / 1 / 1 / 1)** | **0.814** | **0.956** | 0.807 |
-| Learned (2 / 2.5 / 2.5 / 2) | 0.812 | 0.955 | 0.811 |
-| First version (1 / 1 / 1.5 / 1) | 0.808 | 0.954 | 0.809 |
-| Survey rule (2.5 / 1 / 1 / 1) | 0.795 | 0.948 | 0.757 |
+| **Equal (1 / 1 / 1 / 1)** | **0.812** | **0.955** | 0.807 |
+| Learned (2 / 2.5 / 2.5 / 2) | 0.811 | 0.955 | 0.811 |
+| First version (1 / 1 / 1.5 / 1) | 0.806 | 0.954 | 0.809 |
+| Survey rule (2.5 / 1 / 1 / 1) | 0.794 | 0.948 | 0.757 |
 
-Equal and learned weights are a tie (the folds vary by about ±0.004), so the rule picks **equal weights**, the simplest. The learning step was still useful: it showed that the four habits matter about the same, and it ruled out the survey rule, which is clearly worse. Every fold learned the same weights, so the training is stable.
+Equal and learned weights are a tie (the folds vary by about ±0.004 in NDCG@5 and ±0.03 in Precision@5), so the rule picks **equal weights**, the simplest. The learning step was still useful: it showed that the four habits matter about the same, and it ruled out the survey rule, which is clearly worse. Every fold learned the same weights, so the training is stable.
 
 Test on the 267 held-out pairs (equal weights): weighted score Precision@5 0.804, NDCG@5 0.955, r 0.814; cosine Precision@5 0.816, NDCG@5 0.957, r 0.838. Close to validation, so the model did not overfit.
 
